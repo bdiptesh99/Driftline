@@ -13,6 +13,13 @@ Driftline is a personal thought repository, inference engine, and interactive 1-
 
 **Status:** Greenfield. The repository currently contains only documentation and Python-oriented ignore rules. Confirm the stack, architecture, and commands in a spec before writing code, then update this file with the real values.
 
+## Guiding Principles
+
+These principles apply to all work on Driftline. This list will grow over time.
+
+1. **Ask when in doubt.** If requirements, scope, or an approach are unclear, stop and ask clarifying questions instead of guessing.
+2. **Confirm before committing.** Never create a git commit without explicit user confirmation.
+
 ## Installed Skills
 
 Skills are installed under `.opencode/skills/<skill-name>/SKILL.md` and discovered natively by OpenCode:
