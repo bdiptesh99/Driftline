@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Driftline — a private, local-first repository for thoughts and a 30-day lens over how they drift.">
+  <title>Driftline · a quiet mindspace</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/lenses.css">
+  <link rel="stylesheet" href="/static/inspector.css">
+</head>
+<body>
+  <div class="ambient" aria-hidden="true">
+    <span class="ambient-blob ambient-blob--mint"></span>
+    <span class="ambient-blob ambient-blob--violet"></span>
+    <span class="ambient-blob ambient-blob--amber"></span>
+  </div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 40 40" width="38" height="38" fill="none">
+          <defs>
+            <radialGradient id="brandGlow" cx="40%" cy="35%" r="70%">
+              <stop offset="0%" stop-color="#a9f2e2"/>
+              <stop offset="55%" stop-color="#58d6bd"/>
+              <stop offset="100%" stop-color="#8f9cff"/>
+            </radialGradient>
+          </defs>
+          <circle cx="20" cy="20" r="17.5" stroke="currentColor" stroke-opacity=".18"/>
+          <ellipse cx="20" cy="20" rx="16.5" ry="7" transform="rotate(-26 20 20)" stroke="currentColor" stroke-opacity=".42" stroke-width="1.1"/>
+          <circle cx="20" cy="20" r="6" fill="url(#brandGlow)"/>
+          <circle cx="33.2" cy="13.4" r="1.6" fill="#ffd98f"/>
+        </svg>
+      </span>
+      <div class="brand-text">
+        <span class="brand-name">Driftline</span>
+        <span class="brand-tag">a quiet mindspace</span>
+      </div>
+    </div>
+    <div class="health-pills" id="health-pills" aria-label="Local runtime status"></div>
+  </header>
+
+  <main class="workspace">
+    <section class="panel capture-panel" aria-labelledby="capture-title">
+      <p class="eyebrow"><span class="eyebrow-num">01</span> Capture</p>
+      <h2 class="panel-title" id="capture-title">Set it down.</h2>
+      <p class="panel-lede">One thought at a time. No folders, tags, or state picker — the lens does the sorting quietly.</p>
+
+      <form id="capture-form" class="capture-form" novalidate>
+        <label class="sr-only" for="capture-input">Thought</label>
+        <textarea
+          id="capture-input"
+          name="content"
+          class="capture-input"
+          rows="6"
+          maxlength="4000"
+          placeholder="What's drifting through your mind?"
+          autocomplete="off"
+          spellcheck="true"
+        ></textarea>
+
+        <fieldset class="temp-field">
+          <legend class="temp-legend">Temperature <span class="optional">optional</span></legend>
+          <div class="temp-control">
+            <span class="temp-extreme" aria-hidden="true">heavy</span>
+            <div class="temp-scale" id="temp-scale" role="group" aria-label="Optional temperature, 1 heavy to 5 clear">
+              <button type="button" class="temp-dot" data-temp="1" aria-pressed="false" aria-label="Temperature 1 of 5, tense and heavy" title="1 · heavy">1</button>
+              <button type="button" class="temp-dot" data-temp="2" aria-pressed="false" aria-label="Temperature 2 of 5, heavy-leaning" title="2 · heavy-leaning">2</button>
+              <button type="button" class="temp-dot" data-temp="3" aria-pressed="false" aria-label="Temperature 3 of 5, neutral" title="3 · neutral">3</button>
+              <button type="button" class="temp-dot" data-temp="4" aria-pressed="false" aria-label="Temperature 4 of 5, clear-leaning" title="4 · clear-leaning">4</button>
+              <button type="button" class="temp-dot" data-temp="5" aria-pressed="false" aria-label="Temperature 5 of 5, calm and clear" title="5 · clear">5</button>
+            </div>
+            <span class="temp-extreme" aria-hidden="true">clear</span>
+          </div>
+          <p class="temp-readout" id="temp-readout" aria-live="polite">Unset by default. Set it only if you want to remember how this felt.</p>
+        </fieldset>
+
+        <div class="capture-actions">
+          <button type="submit" class="btn-capture" id="capture-submit">
+            <span class="btn-capture-label">Capture thought</span>
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 10h11M11 5.5 15.5 10 11 14.5"/>
+            </svg>
+          </button>
+          <span class="capture-hint"><kbd>Ctrl</kbd> + <kbd>Enter</kbd></span>
+        </div>
+        <p class="capture-status" id="capture-status" role="status" aria-live="polite"></p>
+      </form>
+
+      <p class="capture-privacy">
+        <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="4.5" y="9" width="11" height="8" rx="2"/>
+          <path d="M7 9V6.8a3 3 0 0 1 6 0V9"/>
+        </svg>
+        Only you and this machine can read it. Nothing leaves your local server.
+      </p>
+    </section>
+
+    <section class="panel lens-panel" aria-labelledby="lens-title">
+      <div class="lens-head">
+        <div class="lens-head-copy">
+          <p class="eyebrow"><span class="eyebrow-num">02</span> Lens</p>
+          <h2 class="panel-title" id="lens-title">30-day observatory</h2>
+        </div>
+        <div class="lens-tabs" role="tablist" aria-label="Lens views">
+          <button type="button" class="lens-tab is-active" id="tab-gravity" role="tab" data-lens="gravity" aria-selected="true" aria-controls="lens-panel" tabindex="0">
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+              <circle cx="7.4" cy="9.2" r="3.8"/>
+              <circle cx="13.6" cy="7.2" r="2.3"/>
+              <circle cx="13.2" cy="13.2" r="2.7"/>
+            </svg>
+            <span>Gravity</span>
+          </button>
+          <button type="button" class="lens-tab" id="tab-trajectory" role="tab" data-lens="trajectory" aria-selected="false" aria-controls="lens-panel" tabindex="-1">
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+              <path d="M2.2 14c3.5-6 6.4 3.6 9.8-1.4S14.6 6.2 17.8 5"/>
+              <circle cx="6.4" cy="11.5" r="1.4" fill="currentColor" stroke="none"/>
+              <circle cx="13.6" cy="9.3" r="1.4" fill="currentColor" stroke="none"/>
+            </svg>
+            <span>Trajectory</span>
+          </button>
+          <button type="button" class="lens-tab" id="tab-temperature" role="tab" data-lens="temperature" aria-selected="false" aria-controls="lens-panel" tabindex="-1">
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+              <circle cx="10" cy="10" r="3.4"/>
+              <path d="M10 2.2v2M10 15.8v2M2.2 10h2M15.8 10h2M4.6 4.6l1.4 1.4M14 14l1.4 1.4M15.4 4.6 14 6M6 14l-1.4 1.4"/>
+            </svg>
+            <span>Temperature</span>
+          </button>
+          <button type="button" class="lens-tab" id="tab-headspace" role="tab" data-lens="headspace" aria-selected="false" aria-controls="lens-panel" tabindex="-1">
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+              <circle cx="10" cy="10" r="4"/>
+              <ellipse cx="10" cy="10" rx="8" ry="3.2" transform="rotate(-24 10 10)"/>
+              <circle cx="15.6" cy="5.6" r="1.3" fill="currentColor" stroke="none"/>
+            </svg>
+            <span>Headspace</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="lens-stage" id="lens-panel" role="tabpanel" aria-labelledby="tab-gravity">
+        <div class="stage-head">
+          <div>
+            <h3 class="stage-title" id="lens-heading">Gravity</h3>
+            <p class="stage-sub" id="lens-sub"></p>
+          </div>
+          <span class="window-chip">last 30 days</span>
+        </div>
+        <div class="lens-canvas" id="lens-canvas"></div>
+      </div>
+      <p class="lens-caption" id="lens-caption"></p>
+    </section>
+  </main>
+
+  <div class="scrim" id="scrim" aria-hidden="true"></div>
+  <aside class="inspector" id="inspector" role="dialog" aria-modal="true" aria-labelledby="inspector-title" aria-hidden="true" inert>
+    <header class="inspector-head">
+      <span class="inspector-eyebrow" id="inspector-eyebrow"></span>
+      <button type="button" class="inspector-close" id="inspector-close" aria-label="Close inspector">
+        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+          <path d="M5 5l10 10M15 5 5 15"/>
+        </svg>
+      </button>
+    </header>
+    <div class="inspector-body" id="inspector-body"></div>
+  </aside>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <noscript>
+    <p class="noscript">Driftline needs JavaScript to capture thoughts and draw the lenses.</p>
+  </noscript>
+  <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>

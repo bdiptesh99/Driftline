@@ -224,3 +224,11 @@ __marimo__/
 
 # Local idea notes
 /IDEA.md
+
+# Driftline runtime data and secrets
+data/
+*.db
+*.sqlite
+*.sqlite3
+.env.*
+!.env.example
