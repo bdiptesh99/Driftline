@@ -1,0 +1,184 @@
+import '../domain/edge.dart';
+import '../domain/lens_models.dart';
+import '../domain/thought.dart';
+import '../inference/clustering.dart';
+import 'window.dart';
+
+const String driftingThreadId = 'drifting';
+const int maxTrajectoryThreads = 8;
+
+TrajectoryLens buildTrajectory(
+  List<Thought> thoughts,
+  List<Edge> edges, {
+  required DateTime now,
+  int days = defaultWindowDays,
+}) {
+  final bounds = windowBounds(now, days);
+  final windowThoughts = thoughtsInWindow(thoughts, bounds.start, bounds.end);
+  final clustering = clusterThoughts(
+    windowThoughts,
+    now: bounds.end,
+    windowDays: days,
+  );
+  final lookup = clusterLookup(clustering);
+  final thoughtById = {
+    for (final thought in windowThoughts) thought.id: thought,
+  };
+  final thoughtDays = {
+    for (final thought in windowThoughts)
+      thought.id: dayNumber(thought, bounds.start, bounds.end, days),
+  };
+
+  final threads = <TrajectoryThread>[];
+  for (final cluster in clustering.clusters.take(maxTrajectoryThreads)) {
+    threads.add(
+      _buildThread(
+        cluster.id,
+        cluster.label,
+        cluster.thoughtIds,
+        thoughtById,
+        thoughtDays,
+      ),
+    );
+  }
+  if (clustering.unclustered.isNotEmpty) {
+    threads.add(
+      _buildThread(
+        driftingThreadId,
+        'Drifting',
+        clustering.unclustered.map((thought) => thought.id).toList(),
+        thoughtById,
+        thoughtDays,
+      ),
+    );
+  }
+  threads.sort((a, b) {
+    final byStart = a.startDay.compareTo(b.startDay);
+    if (byStart != 0) return byStart;
+    final byLabel = a.label.compareTo(b.label);
+    if (byLabel != 0) return byLabel;
+    return a.id.compareTo(b.id);
+  });
+
+  String threadIdFor(String thoughtId) =>
+      lookup[thoughtId]?.id ?? driftingThreadId;
+
+  final activeEdges = edges
+      .where(
+        (edge) =>
+            !edge.isDeleted &&
+            edge.status != EdgeStatus.rejected &&
+            thoughtById.containsKey(edge.fromThoughtId) &&
+            thoughtById.containsKey(edge.toThoughtId),
+      )
+      .toList();
+
+  final trajectoryEdges = [
+    for (final edge in activeEdges)
+      TrajectoryEdge(
+        id: edge.id,
+        fromThoughtId: edge.fromThoughtId,
+        toThoughtId: edge.toThoughtId,
+        fromThreadId: threadIdFor(edge.fromThoughtId),
+        toThreadId: threadIdFor(edge.toThoughtId),
+        kind: edge.kind,
+        status: edge.status,
+        confidence: edge.confidence,
+      ),
+  ];
+
+  final decisions = [
+    for (final thought in windowThoughts)
+      if (thought.state == ThoughtState.decision)
+        TrajectoryDecision(
+          thoughtId: thought.id,
+          threadId: threadIdFor(thought.id),
+          day: thoughtDays[thought.id]!,
+          stateOrigin: thought.stateOrigin,
+        ),
+  ];
+
+  final events = <TrajectoryEvent>[
+    for (final decision in decisions)
+      TrajectoryEvent(
+        type: 'crystallize',
+        day: decision.day,
+        thoughtId: decision.thoughtId,
+        threadId: decision.threadId,
+        label: 'Crystallizing into a decision',
+      ),
+  ];
+  for (final edge in activeEdges) {
+    final fromThread = threadIdFor(edge.fromThoughtId);
+    final toThread = threadIdFor(edge.toThoughtId);
+    if (fromThread == toThread) continue;
+    final fromDay = thoughtDays[edge.fromThoughtId]!;
+    final toDay = thoughtDays[edge.toThoughtId]!;
+    events.add(
+      TrajectoryEvent(
+        type: 'merge',
+        day: fromDay > toDay ? fromDay : toDay,
+        edgeId: edge.id,
+        fromThreadId: fromThread,
+        toThreadId: toThread,
+        kind: edge.kind,
+        label: '${edge.kind.label} across threads',
+      ),
+    );
+  }
+  events.sort((a, b) {
+    final byDay = a.day.compareTo(b.day);
+    if (byDay != 0) return byDay;
+    final byType = a.type.compareTo(b.type);
+    if (byType != 0) return byType;
+    return a.label.compareTo(b.label);
+  });
+
+  return TrajectoryLens(
+    windowDays: days,
+    totalThoughts: windowThoughts.length,
+    threads: threads,
+    edges: trajectoryEdges,
+    decisions: decisions,
+    events: events,
+  );
+}
+
+TrajectoryThread _buildThread(
+  String id,
+  String label,
+  List<String> thoughtIds,
+  Map<String, Thought> thoughtById,
+  Map<String, double> thoughtDays,
+) {
+  final points = <TrajectoryPoint>[];
+  for (final thoughtId in thoughtIds) {
+    final thought = thoughtById[thoughtId]!;
+    points.add(
+      TrajectoryPoint(
+        thoughtId: thoughtId,
+        day: thoughtDays[thoughtId]!,
+        date: isoDate(thought.createdAt),
+        state: thought.state,
+        stateOrigin: thought.stateOrigin,
+        temperature: thought.temperature,
+      ),
+    );
+  }
+  points.sort((a, b) {
+    final byDay = a.day.compareTo(b.day);
+    if (byDay != 0) return byDay;
+    return a.thoughtId.compareTo(b.thoughtId);
+  });
+  final days = points.map((point) => point.day).toList();
+  final startDay = days.reduce((a, b) => a < b ? a : b);
+  final endDay = days.reduce((a, b) => a > b ? a : b);
+  return TrajectoryThread(
+    id: id,
+    label: label,
+    thoughtIds: thoughtIds,
+    points: points,
+    startDay: startDay,
+    endDay: endDay,
+  );
+}

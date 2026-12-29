@@ -2,91 +2,81 @@
 
 A local-first personal thought repository, inference engine, and interactive 30-day mindspace visualizer. Capture unstructured thoughts with zero friction, map inferred connections and trajectories, trace how fragments crystallize into decisions, and view emotional regulation patterns when your mind feels foggy.
 
-Phase 1 MVP: a two-section web app served by a local Python backend.
+## Status
 
-- **Capture** — one append-only thought input with an optional 1–5 temperature (unset by default). No folders, tags, or required state picker.
-- **Lens** — a 30-day observatory with four views:
-  - **Gravity**: recurring themes as soft floating clouds; one-off thoughts rest quietly off the map.
-  - **Trajectory**: a left-to-right timeline of threads, suggested links, and decisions.
-  - **Temperature**: emotional glow contrasting anchor reflections with fog loops.
-  - **Headspace**: a 3D bubble field of clusters with focus/dimming, drag, and zoom.
-- **Quiet inspector** — open any thought, cluster, or link to see provenance. Suggested links can only be accepted or dismissed here, never silently. You can also override a thought's state; inference never overwrites your choice.
+Driftline is a **Flutter-first** Phase 1 app:
 
-All inferred links are suggestions. There is no paid cloud dependency and no default network call: the default LLM adapter is a no-op, and Three.js is vendored locally.
+- **Android** - primary pocket capture + review target (generated `android/` audited; APK build awaits local Android SDK setup - see `docs/flutter-pivot-plan.md` §6).
+- **Web** - PC browser observatory from the same Flutter codebase, verified in Chrome with zero external runtime requests.
+- **Local-first SQLite via Drift** (`sqlite3_flutter_libs` on Android; locally vendored SQLite WASM + `drift_worker.js` in `web/` for browser IndexedDB/OPFS as a cache/view, not the sole vault).
+- **On-device inference** - deterministic TF-IDF/rule-based embeddings and edge suggestions for Phase 1 behind a local ONNX embeddings adapter interface; optional LLM classifier stays no-op by default.
+- **Headspace 3D** - lightweight `Matrix4` projection + `CustomPainter` bubbles (no WebView, no `flutter_scene` dependency in Phase 1).
+- **JSONL sync** - export/import bundles merged by UUID + `content_hash`, with vent privacy preserved.
+- **Nudges** - strictly opt-in, persisted preference, at most one subtle line per session, no modals or streaks.
 
-## Requirements
+The original Python/FastAPI prototype is archived under `archive/python-prototype/` for reference and is not part of the runtime path. The approved living plan is `docs/flutter-pivot-plan.md`.
 
-- Python 3.10+
-- Windows PowerShell commands shown below (adapt to your shell elsewhere)
+## Core Product Rules
 
-## Setup
+- **Capture:** one append-only, zero-friction input (no upfront folders/tags), optional `temperature` 1-5 (unset by default), opt-in `vent` flag (off by default).
+- **Vent:** off by default. **Burn** stores only a `{timestamp, emotion, intensity_boost}` pulse and never stores literal text. **Seal** keeps literal text only in the hidden local `sealed_vent_text` layer, never shown/exported/synced.
+- **States:** `Spark` (default low-confidence), `Tension`, `Anchor`, `Decision`; a user override sets `state_origin=user` and is never overwritten by inference.
+- **Edges:** `Echoes`, `Pulls toward`, `Rubs against`, `Steadies` - inference only creates/updates suggestions. Accept/Dismiss live only in the quiet inspector/drawer; accepted/dismissed decisions are sticky and rejected edges never render in lenses.
+- **Lenses (30-day):** Gravity, Trajectory, Temperature, Headspace 3D bubble field.
+- **Identity:** UUID v4 primary IDs, SHA-1 `content_hash`, UTC `created_at`/`updated_at`, `is_deleted` tombstones, `source`, raw/derived separation.
+- **Phase 1 sync:** JSONL bundle export/import merged by UUID + `content_hash`; burned/sealed literal text is never exported.
+- **Nudges:** strictly opt-in, max one subtle prompt per session, no modals or streaks.
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python -m pip install --upgrade pip
-.\.venv\Scripts\python -m pip install -e ".[dev]"
-```
-
-Copy `.env.example` to `.env` if you want to override settings such as `DRIFTLINE_DB_PATH`, `DRIFTLINE_HOST`, or `DRIFTLINE_PORT`. The app reads environment variables directly; `.env` files are not loaded automatically.
-
-## Run
-
-Seed synthetic demo data (writes to the ignored `data/demo.db`):
-
-```powershell
-.\.venv\Scripts\python scripts\seed_demo.py --db data\demo.db
-```
-
-Start the local server against that database:
-
-```powershell
-$env:DRIFTLINE_DB_PATH = "data\demo.db"
-.\.venv\Scripts\python -m uvicorn driftline.main:app --host 127.0.0.1 --port 8791
-```
-
-Open <http://127.0.0.1:8791/>. Omit `DRIFTLINE_DB_PATH` to use `data/driftline.db` for real (local-only) thoughts. The built-in default port is `8765`; pass `--port` if that port is already in use.
-
-## Verify
-
-```powershell
-.\.venv\Scripts\python -m pytest -q
-.\.venv\Scripts\python -m ruff check src tests scripts
-```
-
-Tests cover domain/repository behavior, inference, all four lens projections, the HTTP API, fixture seeding, and local-only static asset serving.
-
-## Project Layout
+## Repository Layout
 
 ```text
-PHASE1_SCOPE.md             Phase 1 spec and acceptance criteria
-tasks/                      Plan and checklist
-fixtures/phase1_demo.json   Synthetic 30-day demo dataset
-scripts/seed_demo.py        Recreate an ignored SQLite DB from the fixture
-src/driftline/
-  config.py                 Environment-based settings
-  domain.py                 Pydantic models: thoughts, edges, states, temperatures
-  store/repository.py       SQLite persistence and migrations
-  inference/                State classifier, TF-IDF similarity, edge rules, no-op LLM
-  lenses/                   Deterministic Gravity, Trajectory, Temperature, Headspace projections
-  api/routes.py             FastAPI JSON API under /api
-  app.py / main.py          App factory and ASGI entry point
-  web/                      Static HTML/CSS/ES modules (no build step)
-    vendor/                 Pinned Three.js 0.160.0 + license + manifest
-tests/                      Pytest suite
+AGENTS.md                         Agent guidance: stack, rules, commands, guardrails
+README.md                         This file
+pubspec.yaml / pubspec.lock       Flutter dependencies (Phase 1 resolved)
+lib/                              Flutter app (app, core, data, domain, inference, lenses, features, sync)
+test/                             Unit, repository, inference, lens, sync, nudge, and widget tests
+assets/fixtures/                  Synthetic fixture + sample JSONL sync bundle (committed)
+assets/fonts/                     Bundled Roboto fonts + Apache 2.0 license (no font CDN)
+web/                              Flutter Web shell, vendored drift_worker.js + sqlite3.wasm, MANIFEST.md
+android/                          Generated Android shell audited for com.driftline.app (Track B)
+docs/flutter-pivot-plan.md        Approved plan, resolved decisions, status, Android SDK steps
+docs/phase1-inference-reference.md  Deterministic v0 state/edge/cluster/lens scoring notes
+fixtures/phase1_demo.json         Synthetic 30-day fixture (source copied to assets/fixtures/)
+archive/python-prototype/         Archived Phase 1 Python/FastAPI prototype (not runtime)
 ```
 
-## API Overview
+## Commands
 
-- `GET /api/health`
-- `POST /api/thoughts`, `GET /api/thoughts?days=30`
-- `PATCH /api/thoughts/{id}/state`
-- `GET /api/edges?status=suggested|accepted|rejected`
-- `POST /api/edges/{id}/accept`, `POST /api/edges/{id}/reject`
-- `POST /api/inference/run`
-- `GET /api/lenses/{gravity,trajectory,temperature,headspace}?days=30`
+Requires Flutter 3.50.4 / Dart 3.14.4.
 
-## Privacy and Data
+```powershell
+flutter pub get
+dart run build_runner build          # regenerate Drift code after schema changes
+dart format .
+flutter analyze
+flutter test
 
-- Thought content is sensitive. Nothing is logged or sent to external services; the default inference is local and deterministic.
-- Runtime databases (`*.db`) and `data/` are git-ignored. Only synthetic fixtures belong in the repository.
-- Three.js is vendored at `src/driftline/web/vendor/three.module.js` with its license and manifest; the UI makes no CDN requests.
+# Web (use --no-web-resources-cdn so CanvasKit is local, not fetched from gstatic)
+flutter run -d chrome --no-web-resources-cdn
+flutter build web --release --no-web-resources-cdn
+
+# Android (after the manual SDK setup in docs/flutter-pivot-plan.md §6)
+flutter run -d <device-id>
+```
+
+The Web build is self-contained: Roboto is bundled as an app font so Flutter does not fetch a fallback font from `fonts.gstatic.com`, and `--no-web-resources-cdn` keeps CanvasKit local. See `web/MANIFEST.md` for vendored asset provenance and hashes.
+
+Archived Python prototype (reference only; requires the local `.venv` and installing `archive/python-prototype` editable if needed):
+
+```powershell
+.\.venv\Scripts\python -m pytest -q archive\python-prototype\tests
+.\.venv\Scripts\python -m ruff check archive\python-prototype\src archive\python-prototype\tests archive\python-prototype\scripts
+```
+
+## Local-only paths (git-ignored)
+
+`data/`, `*.db*`, `*.sqlite*`, `.env*` except `.env.example`, personal `*.jsonl` exports (the synthetic `assets/fixtures/*.jsonl` sample is the tracked exception), `exports/`, `personal/`, `backups/`, IDE/OS files, `IDEA.md`.
+
+## Privacy
+
+Thoughts are sensitive personal data. Only synthetic fixtures belong in Git. Never commit local databases, `.env` files, credentials, personal JSONL exports, or machine-specific paths. The app makes no runtime network calls by default. See `AGENTS.md` and `.gitignore`.

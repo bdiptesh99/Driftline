@@ -1,0 +1,508 @@
+import 'package:drift/drift.dart';
+
+import '../../core/clock.dart';
+import '../../core/ids.dart';
+import '../../domain/thought.dart';
+import '../../domain/vent.dart';
+import '../db/app_database.dart';
+import '../db/conversions.dart';
+import '../db/daos/derived_dao.dart';
+import '../db/daos/edges_dao.dart';
+import '../db/daos/thoughts_dao.dart';
+
+/// Append-only raw thought vault plus its vent and derived companions.
+///
+/// Vent privacy is enforced here: burned vents never accept or persist literal
+/// text; sealed vents write text only to the hidden `sealed_vent_text` table.
+class ThoughtRepository {
+  ThoughtRepository(this.db, this.clock)
+    : _thoughts = ThoughtsDao(db),
+      _derived = DerivedDao(db),
+      _edges = EdgesDao(db);
+
+  final AppDatabase db;
+  final Clock clock;
+  final ThoughtsDao _thoughts;
+  final DerivedDao _derived;
+  final EdgesDao _edges;
+
+  EdgesDao get edgesDao => _edges;
+
+  Future<Thought?> findThought(String id, {bool includeDeleted = false}) async {
+    final row = await _thoughts.findThought(id);
+    if (row == null) return null;
+    if (row.isDeleted && !includeDeleted) return null;
+    final derived = await _derived.findDerived(id);
+    if (derived == null) return null;
+    final pulse = await _thoughts.findPulse(id);
+    return thoughtFromRows(row: row, derived: derived, pulse: pulse);
+  }
+
+  Future<Thought> getThought(String id, {bool includeDeleted = false}) async {
+    final thought = await findThought(id, includeDeleted: includeDeleted);
+    if (thought == null) throw ThoughtNotFound(id);
+    return thought;
+  }
+
+  Future<List<Thought>> listThoughts({
+    DateTime? since,
+    DateTime? until,
+    bool includeDeleted = false,
+  }) async {
+    final rows = await _thoughts.listThoughts(
+      since: since,
+      until: until,
+      includeDeleted: includeDeleted,
+    );
+    if (rows.isEmpty) return [];
+    final derived = await _derived.allDerived();
+    final pulses = await _thoughts.allPulses();
+    final result = <Thought>[];
+    for (final row in rows) {
+      final derivedRow = derived[row.id];
+      if (derivedRow == null) continue;
+      result.add(
+        thoughtFromRows(row: row, derived: derivedRow, pulse: pulses[row.id]),
+      );
+    }
+    return result;
+  }
+
+  Future<int> countActiveThoughts() => _thoughts.countActiveThoughts();
+
+  /// Inserts a regular (non-vent) thought. Raw text is normalized and hashed.
+  Future<Thought> insertRawThought({
+    String? id,
+    required String content,
+    required ThoughtState state,
+    StateOrigin stateOrigin = StateOrigin.inferred,
+    double? stateConfidence,
+    required double? inferredTemperature,
+    required String inferenceVersion,
+    required DateTime createdAt,
+    DateTime? updatedAt,
+    DateTime? stateUpdatedAt,
+    int? temperature,
+    ThoughtSource source = ThoughtSource.capture,
+    bool isDeleted = false,
+  }) async {
+    final clean = validateThoughtContent(content);
+    validateTemperature(temperature);
+    final thoughtId = id ?? newUuid();
+    final created = ensureUtc(createdAt);
+    final updated = ensureUtc(updatedAt ?? created);
+    final stateAt = ensureUtc(stateUpdatedAt ?? updated);
+
+    await db.transaction(() async {
+      await _thoughts.insertThought(
+        ThoughtsCompanion.insert(
+          id: thoughtId,
+          content: Value(clean),
+          contentHash: Value(contentHash(clean)),
+          createdAt: created,
+          updatedAt: updated,
+          isDeleted: Value(isDeleted),
+          source: source.wire,
+          temperature: Value(temperature),
+          ventMode: Value(VentMode.none.wire),
+        ),
+      );
+      await _derived.insertDerived(
+        ThoughtDerivedCompanion.insert(
+          thoughtId: thoughtId,
+          state: state.wire,
+          stateOrigin: stateOrigin.wire,
+          stateConfidence: Value(stateConfidence),
+          inferredTemperature: Value(inferredTemperature),
+          inferenceVersion: inferenceVersion,
+          updatedAt: stateAt,
+        ),
+      );
+    });
+    return getThought(thoughtId, includeDeleted: true);
+  }
+
+  /// Inserts a burned vent: pulse metadata only, never literal text.
+  Future<Thought> insertBurnedVent({
+    String? id,
+    required VentPulseDraft pulse,
+    required ThoughtState state,
+    StateOrigin stateOrigin = StateOrigin.inferred,
+    double? stateConfidence,
+    required double? inferredTemperature,
+    required String inferenceVersion,
+    required DateTime createdAt,
+    DateTime? pulseAt,
+    DateTime? stateUpdatedAt,
+    int? temperature,
+    ThoughtSource source = ThoughtSource.capture,
+  }) async {
+    validateTemperature(temperature);
+    final thoughtId = id ?? newUuid();
+    final created = ensureUtc(createdAt);
+    final resolvedPulseAt = ensureUtc(pulseAt ?? created);
+    final stateAt = ensureUtc(stateUpdatedAt ?? created);
+
+    await db.transaction(() async {
+      await _thoughts.insertThought(
+        ThoughtsCompanion.insert(
+          id: thoughtId,
+          content: const Value(null),
+          contentHash: const Value(null),
+          createdAt: created,
+          updatedAt: created,
+          isDeleted: const Value(false),
+          source: source.wire,
+          temperature: Value(temperature),
+          ventMode: Value(VentMode.burn.wire),
+        ),
+      );
+      await _thoughts.insertPulse(
+        VentPulsesCompanion.insert(
+          thoughtId: thoughtId,
+          pulseAt: resolvedPulseAt,
+          emotion: pulse.emotion,
+          intensityBoost: pulse.intensityBoost,
+        ),
+      );
+      await _derived.insertDerived(
+        ThoughtDerivedCompanion.insert(
+          thoughtId: thoughtId,
+          state: state.wire,
+          stateOrigin: stateOrigin.wire,
+          stateConfidence: Value(stateConfidence),
+          inferredTemperature: Value(inferredTemperature),
+          inferenceVersion: inferenceVersion,
+          updatedAt: stateAt,
+        ),
+      );
+    });
+    return getThought(thoughtId, includeDeleted: true);
+  }
+
+  /// Inserts a sealed vent: literal text lives only in the hidden table.
+  Future<Thought> insertSealedVent({
+    String? id,
+    required String content,
+    required VentPulseDraft pulse,
+    required ThoughtState state,
+    StateOrigin stateOrigin = StateOrigin.inferred,
+    double? stateConfidence,
+    required double? inferredTemperature,
+    required String inferenceVersion,
+    required DateTime createdAt,
+    DateTime? pulseAt,
+    DateTime? stateUpdatedAt,
+    int? temperature,
+    ThoughtSource source = ThoughtSource.capture,
+  }) async {
+    final clean = validateThoughtContent(content);
+    validateTemperature(temperature);
+    final thoughtId = id ?? newUuid();
+    final created = ensureUtc(createdAt);
+    final resolvedPulseAt = ensureUtc(pulseAt ?? created);
+    final stateAt = ensureUtc(stateUpdatedAt ?? created);
+
+    await db.transaction(() async {
+      await _thoughts.insertThought(
+        ThoughtsCompanion.insert(
+          id: thoughtId,
+          content: const Value(null),
+          contentHash: const Value(null),
+          createdAt: created,
+          updatedAt: created,
+          isDeleted: const Value(false),
+          source: source.wire,
+          temperature: Value(temperature),
+          ventMode: Value(VentMode.seal.wire),
+        ),
+      );
+      await _thoughts.insertPulse(
+        VentPulsesCompanion.insert(
+          thoughtId: thoughtId,
+          pulseAt: resolvedPulseAt,
+          emotion: pulse.emotion,
+          intensityBoost: pulse.intensityBoost,
+        ),
+      );
+      await _thoughts.insertSealed(
+        SealedVentTextsCompanion.insert(
+          thoughtId: thoughtId,
+          sealedContent: clean,
+          contentHash: contentHash(clean),
+          sealedAt: created,
+        ),
+      );
+      await _derived.insertDerived(
+        ThoughtDerivedCompanion.insert(
+          thoughtId: thoughtId,
+          state: state.wire,
+          stateOrigin: stateOrigin.wire,
+          stateConfidence: Value(stateConfidence),
+          inferredTemperature: Value(inferredTemperature),
+          inferenceVersion: inferenceVersion,
+          updatedAt: stateAt,
+        ),
+      );
+    });
+    return getThought(thoughtId, includeDeleted: true);
+  }
+
+  /// Inserts an imported vent stub (burned or sealed) without literal text.
+  ///
+  /// Sealed text is never exported, so imported sealed stubs have no hidden
+  /// text row. Burned stubs still need pulse metadata or are rejected.
+  Future<Thought> insertImportedVentStub({
+    required String id,
+    required VentMode ventMode,
+    required VentPulseDraft? pulse,
+    required ThoughtState state,
+    StateOrigin stateOrigin = StateOrigin.inferred,
+    double? stateConfidence,
+    required double? inferredTemperature,
+    required String inferenceVersion,
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    required bool isDeleted,
+    DateTime? pulseAt,
+    DateTime? stateUpdatedAt,
+    int? temperature,
+    ThoughtSource source = ThoughtSource.import,
+  }) async {
+    assert(ventMode != VentMode.none);
+    validateTemperature(temperature);
+    final created = ensureUtc(createdAt);
+    final updated = ensureUtc(updatedAt);
+    final resolvedPulseAt = ensureUtc(pulseAt ?? created);
+    final stateAt = ensureUtc(stateUpdatedAt ?? updated);
+
+    await db.transaction(() async {
+      await _thoughts.insertThought(
+        ThoughtsCompanion.insert(
+          id: id,
+          content: const Value(null),
+          contentHash: const Value(null),
+          createdAt: created,
+          updatedAt: updated,
+          isDeleted: Value(isDeleted),
+          source: source.wire,
+          temperature: Value(temperature),
+          ventMode: Value(ventMode.wire),
+        ),
+      );
+      if (pulse != null) {
+        await _thoughts.insertPulse(
+          VentPulsesCompanion.insert(
+            thoughtId: id,
+            pulseAt: resolvedPulseAt,
+            emotion: pulse.emotion,
+            intensityBoost: pulse.intensityBoost,
+          ),
+        );
+      }
+      await _derived.insertDerived(
+        ThoughtDerivedCompanion.insert(
+          thoughtId: id,
+          state: state.wire,
+          stateOrigin: stateOrigin.wire,
+          stateConfidence: Value(stateConfidence),
+          inferredTemperature: Value(inferredTemperature),
+          inferenceVersion: inferenceVersion,
+          updatedAt: stateAt,
+        ),
+      );
+    });
+    return getThought(id, includeDeleted: true);
+  }
+
+  /// User override: origin becomes `user` and is protected from inference.
+  Future<Thought> updateThoughtState(String id, ThoughtState state) async {
+    final now = clock.now();
+    await db.transaction(() async {
+      final thought = await _thoughts.findThought(id);
+      if (thought == null) throw ThoughtNotFound(id);
+      final existing = await _derived.findDerived(id);
+      if (existing == null) {
+        await _derived.insertDerived(
+          ThoughtDerivedCompanion.insert(
+            thoughtId: id,
+            state: state.wire,
+            stateOrigin: StateOrigin.user.wire,
+            inferenceVersion: 'v0-rules-1',
+            updatedAt: now,
+          ),
+        );
+      } else {
+        await _derived.updateDerived(
+          id,
+          ThoughtDerivedCompanion(
+            state: Value(state.wire),
+            stateOrigin: Value(StateOrigin.user.wire),
+            stateConfidence: const Value(null),
+            updatedAt: Value(now),
+          ),
+        );
+      }
+    });
+    return getThought(id);
+  }
+
+  /// Inference may refresh inferred states only; user overrides are immutable.
+  Future<Thought> updateInferredState(
+    String id,
+    ThoughtState state,
+    double confidence, {
+    double? inferredTemperature,
+    String? inferenceVersion,
+    DateTime? now,
+  }) async {
+    final timestamp = ensureUtc(now ?? clock.now());
+    final thought = await _thoughts.findThought(id);
+    if (thought == null) throw ThoughtNotFound(id);
+    final existing = await _derived.findDerived(id);
+    if (existing == null) {
+      await _derived.insertDerived(
+        ThoughtDerivedCompanion.insert(
+          thoughtId: id,
+          state: state.wire,
+          stateOrigin: StateOrigin.inferred.wire,
+          stateConfidence: Value(confidence),
+          inferredTemperature: Value(inferredTemperature),
+          inferenceVersion: inferenceVersion ?? 'v0-rules-1',
+          updatedAt: timestamp,
+        ),
+      );
+      return getThought(id, includeDeleted: true);
+    }
+    if (existing.stateOrigin == StateOrigin.user.wire) {
+      // User override wins; never mutate it from inference.
+      return getThought(id, includeDeleted: true);
+    }
+    await _derived.updateDerived(
+      id,
+      ThoughtDerivedCompanion(
+        state: Value(state.wire),
+        stateConfidence: Value(confidence),
+        inferredTemperature: Value(inferredTemperature),
+        inferenceVersion: inferenceVersion == null
+            ? const Value.absent()
+            : Value(inferenceVersion),
+        updatedAt: Value(timestamp),
+      ),
+    );
+    return getThought(id, includeDeleted: true);
+  }
+
+  /// Applies a user state override during import only if newer or local is
+  /// still inferred. Returns true when the override was applied.
+  Future<bool> importUserStateOverride({
+    required String thoughtId,
+    required ThoughtState state,
+    required DateTime updatedAt,
+    required String inferenceVersion,
+  }) async {
+    final thought = await _thoughts.findThought(thoughtId);
+    if (thought == null) return false;
+    final existing = await _derived.findDerived(thoughtId);
+    if (existing != null) {
+      if (existing.stateOrigin == StateOrigin.user.wire &&
+          !ensureUtc(updatedAt).isAfter(existing.updatedAt.toUtc())) {
+        return false;
+      }
+    }
+    final timestamp = ensureUtc(updatedAt);
+    if (existing == null) {
+      await _derived.insertDerived(
+        ThoughtDerivedCompanion.insert(
+          thoughtId: thoughtId,
+          state: state.wire,
+          stateOrigin: StateOrigin.user.wire,
+          inferenceVersion: inferenceVersion,
+          updatedAt: timestamp,
+        ),
+      );
+    } else {
+      await _derived.updateDerived(
+        thoughtId,
+        ThoughtDerivedCompanion(
+          state: Value(state.wire),
+          stateOrigin: Value(StateOrigin.user.wire),
+          stateConfidence: const Value(null),
+          inferenceVersion: Value(inferenceVersion),
+          updatedAt: Value(timestamp),
+        ),
+      );
+    }
+    return true;
+  }
+
+  Future<void> softDeleteThought(String id, {DateTime? now}) async {
+    final timestamp = ensureUtc(now ?? clock.now());
+    await db.transaction(() async {
+      final row = await _thoughts.findThought(id);
+      if (row == null) throw ThoughtNotFound(id);
+      await _thoughts.updateThought(
+        id,
+        ThoughtsCompanion(
+          isDeleted: const Value(true),
+          updatedAt: Value(timestamp),
+        ),
+      );
+    });
+  }
+
+  /// Raw metadata update used by import merge (newest updated_at wins).
+  Future<void> applyRawMetadata({
+    required String id,
+    required bool isDeleted,
+    required DateTime updatedAt,
+    int? temperature,
+    bool updateTemperature = false,
+  }) async {
+    final companion = ThoughtsCompanion(
+      isDeleted: Value(isDeleted),
+      updatedAt: Value(ensureUtc(updatedAt)),
+      temperature: updateTemperature
+          ? Value(temperature)
+          : const Value.absent(),
+    );
+    await _thoughts.updateThought(id, companion);
+  }
+
+  Future<bool> upsertPulseIfNewer({
+    required String thoughtId,
+    required DateTime pulseAt,
+    required String emotion,
+    required double intensityBoost,
+  }) async {
+    final existing = await _thoughts.findPulse(thoughtId);
+    final incoming = ensureUtc(pulseAt);
+    if (existing != null && !incoming.isAfter(existing.pulseAt.toUtc())) {
+      return false;
+    }
+    await _thoughts.insertPulse(
+      VentPulsesCompanion.insert(
+        thoughtId: thoughtId,
+        pulseAt: incoming,
+        emotion: emotion,
+        intensityBoost: intensityBoost,
+      ),
+    );
+    return true;
+  }
+
+  Future<void> replaceEmbeddingsForModel({
+    required String modelName,
+    required String embeddingVersion,
+    required List<ThoughtEmbeddingsCompanion> rows,
+  }) => _derived.replaceEmbeddingsForModel(
+    modelName: modelName,
+    embeddingVersion: embeddingVersion,
+    rows: rows,
+  );
+
+  Future<String?> getSetting(String key) => _derived.getSetting(key);
+
+  Future<void> setSetting(String key, String value) =>
+      _derived.setSetting(key, value);
+}

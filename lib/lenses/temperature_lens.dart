@@ -1,0 +1,241 @@
+import '../domain/edge.dart';
+import '../domain/lens_models.dart';
+import '../domain/thought.dart';
+import '../inference/clustering.dart';
+import '../inference/similarity.dart';
+import 'window.dart';
+
+const Map<ThoughtState, double> stateBaseTemperature = {
+  ThoughtState.decision: 4.0,
+  ThoughtState.anchor: 4.4,
+  ThoughtState.spark: 3.0,
+  ThoughtState.tension: 2.0,
+};
+
+const List<String> positiveTemperatureWords = [
+  'calm',
+  'clear',
+  'steady',
+  'grateful',
+  'ease',
+  'relief',
+  'ground',
+  'breath',
+  'gentle',
+  'hope',
+];
+
+const List<String> negativeTemperatureWords = [
+  'worr',
+  'anxi',
+  'stuck',
+  'fog',
+  'overwhelm',
+  'dread',
+  'stress',
+  'fear',
+  'tense',
+  'tired',
+  'heavy',
+];
+
+String temperatureBand(double value) {
+  if (value <= 2.5) return 'tense';
+  if (value >= 3.5) return 'calm';
+  return 'neutral';
+}
+
+double estimateTemperatureFrom({required ThoughtState state, String? content}) {
+  var value = stateBaseTemperature[state]!;
+  if (content != null) {
+    final text = content.toLowerCase();
+    final positive = positiveTemperatureWords
+        .where((word) => text.contains(word))
+        .length;
+    final negative = negativeTemperatureWords
+        .where((word) => text.contains(word))
+        .length;
+    value +=
+        0.25 * (positive > 2 ? 2 : positive) -
+        0.25 * (negative > 2 ? 2 : negative);
+  }
+  return double.parse(value.clamp(1.0, 5.0).toStringAsFixed(2));
+}
+
+double estimateTemperature(Thought thought) =>
+    estimateTemperatureFrom(state: thought.state, content: thought.content);
+
+({double value, String source}) resolveTemperature(Thought thought) {
+  if (thought.temperature != null) {
+    return (value: thought.temperature!.toDouble(), source: 'user');
+  }
+  return (value: estimateTemperature(thought), source: 'inferred');
+}
+
+TemperatureLens buildTemperature(
+  List<Thought> thoughts,
+  List<Edge> edges, {
+  required DateTime now,
+  int days = defaultWindowDays,
+}) {
+  final bounds = windowBounds(now, days);
+  final windowThoughts = thoughtsInWindow(thoughts, bounds.start, bounds.end);
+  final clustering = clusterThoughts(
+    windowThoughts,
+    now: bounds.end,
+    windowDays: days,
+  );
+  final thoughtById = {
+    for (final thought in windowThoughts) thought.id: thought,
+  };
+  final resolved = {
+    for (final thought in windowThoughts)
+      thought.id: resolveTemperature(thought),
+  };
+
+  final points = <TemperaturePoint>[];
+  for (final thought in windowThoughts) {
+    final temperature = resolved[thought.id]!;
+    points.add(
+      TemperaturePoint(
+        thoughtId: thought.id,
+        day: dayNumber(thought, bounds.start, bounds.end, days),
+        date: isoDate(thought.createdAt),
+        value: temperature.value,
+        band: temperatureBand(temperature.value),
+        source: temperature.source,
+        state: thought.state,
+        ventBoost: thought.pulse?.intensityBoost ?? 0.0,
+      ),
+    );
+  }
+
+  final dailyGroups = <String, List<double>>{};
+  for (final point in points) {
+    dailyGroups.putIfAbsent(point.date, () => []).add(point.value);
+  }
+  final dailyDates = dailyGroups.keys.toList()..sort();
+  final daily = [
+    for (final date in dailyDates)
+      () {
+        final values = dailyGroups[date]!;
+        final average =
+            values.fold<double>(0, (sum, value) => sum + value) / values.length;
+        return TemperatureDaily(
+          date: date,
+          avgTemperature: roundTo(average, 2),
+          band: temperatureBand(average),
+          count: values.length,
+        );
+      }(),
+  ];
+
+  final activeEdges = edges
+      .where(
+        (edge) =>
+            !edge.isDeleted &&
+            edge.status != EdgeStatus.rejected &&
+            thoughtById.containsKey(edge.fromThoughtId) &&
+            thoughtById.containsKey(edge.toThoughtId),
+      )
+      .toList();
+  final acceptedResolutions = <String>{
+    for (final edge in activeEdges)
+      if (edge.kind == EdgeKind.pullsToward &&
+          edge.status == EdgeStatus.accepted &&
+          thoughtById[edge.toThoughtId]?.state == ThoughtState.decision)
+        edge.fromThoughtId,
+  };
+
+  final anchors = <AnchorReflection>[];
+  final fogLoops = <FogLoop>[];
+  for (final cluster in clustering.clusters) {
+    final members = [
+      for (final thoughtId in cluster.thoughtIds) thoughtById[thoughtId]!,
+    ];
+    final anchorCount = members
+        .where((item) => item.state == ThoughtState.anchor)
+        .length;
+    final tensionCount = members
+        .where((item) => item.state == ThoughtState.tension)
+        .length;
+    final decisionCount = members
+        .where((item) => item.state == ThoughtState.decision)
+        .length;
+    final avgTemperature = roundTo(
+      members
+              .map((item) => resolved[item.id]!.value)
+              .fold<double>(0, (sum, value) => sum + value) /
+          members.length,
+      2,
+    );
+    final memberIds = cluster.thoughtIds.toSet();
+    final steadyingEdges = activeEdges
+        .where(
+          (edge) =>
+              edge.kind == EdgeKind.steadies &&
+              memberIds.contains(edge.fromThoughtId),
+        )
+        .length;
+    if (anchorCount > 0) {
+      anchors.add(
+        AnchorReflection(
+          id: cluster.id,
+          label: cluster.label,
+          thoughtIds: cluster.thoughtIds,
+          size: cluster.size,
+          anchorCount: anchorCount,
+          avgTemperature: avgTemperature,
+          score: roundTo(
+            anchorCount * 2.0 + steadyingEdges * 1.5 + (avgTemperature - 3.0),
+            2,
+          ),
+        ),
+      );
+    }
+    final resolvedToDecision = cluster.thoughtIds.any(
+      (thoughtId) => acceptedResolutions.contains(thoughtId),
+    );
+    if (cluster.size >= 2 &&
+        tensionCount >= 2 &&
+        decisionCount == 0 &&
+        !resolvedToDecision) {
+      fogLoops.add(
+        FogLoop(
+          id: cluster.id,
+          label: cluster.label,
+          thoughtIds: cluster.thoughtIds,
+          size: cluster.size,
+          tensionCount: tensionCount,
+          avgTemperature: avgTemperature,
+          score: roundTo(tensionCount * 1.5 + (3.0 - avgTemperature), 2),
+        ),
+      );
+    }
+  }
+  anchors.sort((a, b) {
+    final byScore = b.score.compareTo(a.score);
+    if (byScore != 0) return byScore;
+    final byLabel = a.label.compareTo(b.label);
+    if (byLabel != 0) return byLabel;
+    return a.id.compareTo(b.id);
+  });
+  fogLoops.sort((a, b) {
+    final byScore = b.score.compareTo(a.score);
+    if (byScore != 0) return byScore;
+    final byLabel = a.label.compareTo(b.label);
+    if (byLabel != 0) return byLabel;
+    return a.id.compareTo(b.id);
+  });
+
+  return TemperatureLens(
+    windowDays: days,
+    totalThoughts: windowThoughts.length,
+    points: points,
+    daily: daily,
+    anchors: anchors.take(6).toList(),
+    fogLoops: fogLoops.take(6).toList(),
+    clusterCount: clustering.clusters.length,
+    unclusteredCount: clustering.unclustered.length,
+  );
+}

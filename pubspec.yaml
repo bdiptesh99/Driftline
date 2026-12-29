@@ -1,0 +1,44 @@
+name: driftline
+description: Local-first thought repository, inference engine, and 30-day mindspace observatory.
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  material_ui: ^1.1.0
+  drift: ^2.24.0
+  drift_flutter: ^0.3.1
+  sqlite3: ^3.9.4
+  sqlite3_flutter_libs: ^0.6.0+eol
+  uuid: ^4.5.1
+  crypto: ^3.0.6
+  vector_math: ^2.1.4
+  path_provider: ^2.1.5
+  path: ^1.9.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  build_runner: ^2.4.13
+  drift_dev: ^2.24.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/fixtures/phase1_demo.json
+    - assets/fixtures/phase1_bundle_sample.jsonl
+  fonts:
+    - family: Roboto
+      fonts:
+        - asset: assets/fonts/Roboto-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Roboto-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Roboto-Bold.ttf
+          weight: 700

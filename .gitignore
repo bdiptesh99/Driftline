@@ -14,7 +14,6 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
 lib64/
 parts/
 sdist/
@@ -225,10 +224,61 @@ __marimo__/
 # Local idea notes
 /IDEA.md
 
-# Driftline runtime data and secrets
-data/
+# Driftline runtime data, local vaults, and exports
+/data/
 *.db
+*.db-wal
+*.db-shm
+*.db-journal
 *.sqlite
+*.sqlite-wal
+*.sqlite-shm
 *.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.jsonl
+# Synthetic sample sync bundle is a committed fixture (personal exports stay ignored)
+!assets/fixtures/*.jsonl
+/exports/
+/personal/
+/backups/
+
+# Environment files and secrets (keep only the placeholder example)
+.env
 .env.*
 !.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+key.properties
+secrets.*
+
+# Local IDE and OS files
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Python local tooling (archived prototype; kept for reference)
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Flutter / Dart local artifacts
+.dart_tool/
+.packages
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+coverage/
+.pub-cache/
+android/local.properties
+android/.gradle/
+android/captures/

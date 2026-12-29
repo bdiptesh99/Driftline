@@ -8,7 +8,7 @@ import pytest
 from driftline.demo import seed_fixture
 from driftline.store.repository import Repository
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 FIXTURE_PATH = REPO_ROOT / "fixtures" / "phase1_demo.json"
 
 

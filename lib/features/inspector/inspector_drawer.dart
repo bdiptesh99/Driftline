@@ -1,0 +1,534 @@
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../app/driftline_controller.dart';
+import '../../app/theme.dart';
+import '../../app/widgets.dart';
+import '../../core/formatting.dart';
+import '../../domain/edge.dart';
+import '../../domain/thought.dart';
+import '../../domain/vent.dart';
+import '../../lenses/temperature_lens.dart';
+
+class InspectorDrawer extends StatelessWidget {
+  const InspectorDrawer({
+    super.key,
+    required this.app,
+    required this.thoughtId,
+    required this.onClose,
+    required this.onOpenThought,
+    required this.onDeleted,
+  });
+
+  final DriftlineController app;
+  final String? thoughtId;
+  final VoidCallback onClose;
+  final void Function(String thoughtId) onOpenThought;
+  final VoidCallback onDeleted;
+
+  @override
+  Widget build(BuildContext context) {
+    final width = math.min(420.0, MediaQuery.sizeOf(context).width * 0.93);
+    final thought = app.thoughtById(thoughtId);
+    return Drawer(
+      width: width,
+      backgroundColor: DriftColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.only(
+          topLeft: Radius.circular(22),
+          bottomLeft: Radius.circular(22),
+        ),
+        side: BorderSide(color: DriftColors.outline),
+      ),
+      child: SafeArea(
+        child: thought == null
+            ? _EmptyInspector(onClose: onClose)
+            : _InspectorBody(
+                app: app,
+                thought: thought,
+                onClose: onClose,
+                onOpenThought: onOpenThought,
+                onDeleted: onDeleted,
+              ),
+      ),
+    );
+  }
+}
+
+class _EmptyInspector extends StatelessWidget {
+  const _EmptyInspector({required this.onClose});
+
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'QUIET INSPECTOR',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    letterSpacing: 1.2,
+                    color: DriftColors.textMuted,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Close inspector',
+                onPressed: onClose,
+                icon: const Icon(Icons.close, size: 20),
+              ),
+            ],
+          ),
+          const Spacer(),
+          const Icon(
+            Icons.touch_app_outlined,
+            size: 28,
+            color: DriftColors.textMuted,
+          ),
+          const SizedBox(height: 12),
+          Text('Nothing selected', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 6),
+          Text(
+            'Tap a thought in any lens to look closer. Accepting or dismissing '
+            'suggested edges happens only here, quietly.',
+            style: theme.textTheme.bodySmall,
+          ),
+          const Spacer(),
+        ],
+      ),
+    );
+  }
+}
+
+class _InspectorBody extends StatelessWidget {
+  const _InspectorBody({
+    required this.app,
+    required this.thought,
+    required this.onClose,
+    required this.onOpenThought,
+    required this.onDeleted,
+  });
+
+  final DriftlineController app;
+  final Thought thought;
+  final VoidCallback onClose;
+  final void Function(String thoughtId) onOpenThought;
+  final VoidCallback onDeleted;
+
+  Future<void> _confirmDelete(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Tombstone this thought?'),
+        content: const Text(
+          'It will fade from the lenses but stay as a soft tombstone so sync '
+          'remembers it. Burned words were never stored; sealed words stay in '
+          'the hidden layer.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Keep it'),
+          ),
+          TextButton(
+            key: const ValueKey('confirm-tombstone'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: TextButton.styleFrom(foregroundColor: DriftColors.danger),
+            child: const Text('Tombstone'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await app.deleteThought(thought.id);
+    onDeleted();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final stateTint = stateColor(thought.state);
+    final resolved = resolveTemperature(thought);
+    final edges = app.edgesForThought(thought.id);
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 8, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'QUIET INSPECTOR',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    letterSpacing: 1.2,
+                    color: DriftColors.textMuted,
+                  ),
+                ),
+              ),
+              IconButton(
+                key: const ValueKey('inspector-close'),
+                tooltip: 'Close inspector',
+                onPressed: onClose,
+                icon: const Icon(Icons.close, size: 20),
+              ),
+            ],
+          ),
+        ),
+        const Divider(),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    QuietPill(
+                      label: thought.state.label,
+                      color: stateTint,
+                      icon: Icons.circle,
+                    ),
+                    const SizedBox(width: 8),
+                    QuietPill(
+                      label: thought.stateOrigin == StateOrigin.user
+                          ? 'Set by you'
+                          : 'Inferred'
+                                '${thought.stateConfidence == null ? '' : ' · ${(thought.stateConfidence! * 100).round()}%'}',
+                      color: thought.stateOrigin == StateOrigin.user
+                          ? DriftColors.accent
+                          : DriftColors.textSecondary,
+                    ),
+                    const Spacer(),
+                    Text(
+                      formatAge(app.clock.now(), thought.createdAt),
+                      style: theme.textTheme.labelSmall,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0C151A),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: DriftColors.outline),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SelectableText(
+                        thought.displayContent,
+                        key: const ValueKey('inspector-content'),
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          color: thought.ventMode.name == 'seal'
+                              ? DriftColors.textSecondary
+                              : DriftColors.textPrimary,
+                          fontStyle: thought.ventMode.name == 'seal'
+                              ? FontStyle.italic
+                              : FontStyle.normal,
+                        ),
+                      ),
+                      if (thought.isSealed) ...[
+                        const SizedBox(height: 10),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Icon(
+                              Icons.lock_outline,
+                              size: 13,
+                              color: DriftColors.textMuted,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                'Sealed words stay in the hidden local layer. '
+                                'They are never shown in lenses, exported, or '
+                                'synced.',
+                                style: theme.textTheme.labelSmall,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                      if (thought.isBurned) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          'Burned words were never stored or synced. Only this '
+                          'pulse remains.',
+                          style: theme.textTheme.labelSmall,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    QuietPill(
+                      label: thought.temperature != null
+                          ? 'Temperature ${thought.temperature} · yours'
+                          : 'Temperature ${formatTemperatureValue(resolved.value)}'
+                                ' · inferred',
+                      color: temperatureColor(resolved.value),
+                      icon: Icons.thermostat_outlined,
+                    ),
+                    if (thought.pulse != null)
+                      QuietPill(
+                        label:
+                            '${ventEmotionLabel(thought.pulse!.emotion)} '
+                            'pulse · +${thought.pulse!.intensityBoost.toStringAsFixed(2)} glow',
+                        color: DriftColors.warm,
+                        icon: Icons.local_fire_department_outlined,
+                      ),
+                    QuietPill(
+                      label: thought.ventMode.wire == 'none'
+                          ? (thought.source.wire == 'fixture'
+                                ? 'Synthetic fixture'
+                                : thought.source.wire == 'import'
+                                ? 'Imported'
+                                : 'Captured locally')
+                          : thought.ventMode.wire == 'burn'
+                          ? 'Burned vent'
+                          : 'Sealed vent',
+                      color: DriftColors.textMuted,
+                      icon: Icons.schedule,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '${formatDateTime(thought.createdAt)} · '
+                  '${thought.ventMode.name == 'none' ? thought.source.wire : 'vent:${thought.ventMode.wire}'}',
+                  style: theme.textTheme.labelSmall,
+                ),
+                const SizedBox(height: 20),
+                Text('State', style: theme.textTheme.titleSmall),
+                const SizedBox(height: 4),
+                Text(
+                  thought.stateOrigin == StateOrigin.user
+                      ? 'You set this. Inference will never overwrite your '
+                            'choice.'
+                      : 'Inferred from the words. Override it if it does not '
+                            'fit — your choice is kept.',
+                  style: theme.textTheme.labelSmall,
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 7,
+                  runSpacing: 7,
+                  children: [
+                    for (final state in ThoughtState.values)
+                      ChoiceChip(
+                        key: ValueKey('inspector-state-${state.name}'),
+                        label: Text(state.label),
+                        selected: thought.state == state,
+                        onSelected: (_) {
+                          app.overrideState(thought.id, state);
+                        },
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  stateTint == DriftColors.spark ? '' : thought.state.blurb,
+                  style: theme.textTheme.labelSmall,
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text('Edges', style: theme.textTheme.titleSmall),
+                    ),
+                    Text(
+                      edges.isEmpty ? 'none yet' : '${edges.length} linked',
+                      style: theme.textTheme.labelSmall,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Inference only suggests. Accepted or dismissed choices stay '
+                  'put, and dismissed edges never appear in lenses.',
+                  style: theme.textTheme.labelSmall,
+                ),
+                const SizedBox(height: 10),
+                if (edges.isEmpty)
+                  Text(
+                    'No edges touch this thought yet. They appear when a theme '
+                    'echoes or settles.',
+                    style: theme.textTheme.bodySmall,
+                  )
+                else
+                  for (final edge in edges) ...[
+                    _EdgeCard(
+                      app: app,
+                      edge: edge,
+                      thought: thought,
+                      onOpenThought: onOpenThought,
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                const SizedBox(height: 16),
+                const Divider(),
+                const SizedBox(height: 16),
+                OutlinedButton.icon(
+                  key: const ValueKey('inspector-delete'),
+                  onPressed: () => _confirmDelete(context),
+                  icon: const Icon(Icons.outlined_flag, size: 16),
+                  label: const Text('Tombstone thought'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: DriftColors.textSecondary,
+                    side: BorderSide(
+                      color: DriftColors.danger.withValues(alpha: 0.4),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'No hard deletes. A tombstone stays for sync and fades from '
+                  'lenses.',
+                  style: theme.textTheme.labelSmall,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _EdgeCard extends StatelessWidget {
+  const _EdgeCard({
+    required this.app,
+    required this.edge,
+    required this.thought,
+    required this.onOpenThought,
+  });
+
+  final DriftlineController app;
+  final Edge edge;
+  final Thought thought;
+  final void Function(String thoughtId) onOpenThought;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = edgeColor(edge.kind);
+    final outgoing = edge.fromThoughtId == thought.id;
+    final otherId = outgoing ? edge.toThoughtId : edge.fromThoughtId;
+    final other = app.thoughtById(otherId);
+    return Container(
+      key: ValueKey('edge-card-${edge.id}'),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: DriftColors.surfaceRaised.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: edge.isSuggested
+              ? DriftColors.outline.withValues(alpha: 0.8)
+              : color.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+              ),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  edge.kind.label,
+                  style: theme.textTheme.titleSmall?.copyWith(color: color),
+                ),
+              ),
+              QuietPill(
+                label: edge.status.label,
+                color: edge.isAccepted
+                    ? DriftColors.accent
+                    : edge.isRejected
+                    ? DriftColors.textMuted
+                    : DriftColors.textSecondary,
+              ),
+            ],
+          ),
+          const SizedBox(height: 7),
+          Text(
+            '${outgoing ? 'From here →' : 'Toward here ←'} '
+            '${other == null ? '(thought not in current lens)' : other.preview}',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: DriftColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${edge.reason} · confidence ${(edge.confidence * 100).round()}%',
+            style: theme.textTheme.labelSmall,
+          ),
+          if (other != null && edge.isSuggested)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () => onOpenThought(otherId),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  minimumSize: const Size(0, 28),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  textStyle: theme.textTheme.labelSmall,
+                ),
+                child: const Text('Open other thought'),
+              ),
+            ),
+          if (edge.isSuggested) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                OutlinedButton(
+                  key: ValueKey('accept-edge-${edge.id}'),
+                  onPressed: () => app.acceptEdge(edge.id),
+                  style: OutlinedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                  ),
+                  child: const Text('Accept'),
+                ),
+                const SizedBox(width: 8),
+                TextButton(
+                  key: ValueKey('dismiss-edge-${edge.id}'),
+                  onPressed: () => app.rejectEdge(edge.id),
+                  child: const Text('Dismiss'),
+                ),
+              ],
+            ),
+          ] else if (edge.decidedAt != null) ...[
+            const SizedBox(height: 5),
+            Text(
+              '${edge.isAccepted ? 'Accepted' : 'Dismissed'} '
+              '${formatDateTime(edge.decidedAt!)}',
+              style: theme.textTheme.labelSmall,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
