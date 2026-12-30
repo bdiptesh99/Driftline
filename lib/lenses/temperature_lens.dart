@@ -75,6 +75,83 @@ double estimateTemperature(Thought thought) => thought.emotion.valence;
   return (value: thought.emotion.valence, source: source);
 }
 
+/// One band of the reviewed-emotion breakdown, counted only from emotions
+/// the user chose (see [reviewedEmotionBreakdown]).
+class ReviewedEmotionShare {
+  const ReviewedEmotionShare({
+    required this.band,
+    required this.count,
+    required this.share,
+    required this.averageValue,
+  });
+
+  /// Temperature band derived from the user's chosen emotion valence:
+  /// `calm`, `neutral`, or `tense`.
+  final String band;
+  final int count;
+
+  /// Fraction of the reviewed total, in 0..1.
+  final double share;
+  final double averageValue;
+
+  String get label => switch (band) {
+    'calm' => 'Calm',
+    'tense' => 'Tense',
+    _ => 'Neutral',
+  };
+}
+
+/// Reviewed-only emotional distribution for the Temperature lens.
+///
+/// Counts a point only when it carries a user-chosen emotion
+/// (`source == 'user'`, i.e. a reviewed thought) or is a vent pulse
+/// (`ventBoost > 0`). A vent pulse counts once, however large its boost:
+/// it is a single user-chosen emotion, not a weighted guess. Unreviewed,
+/// machine-inferred points are excluded entirely so they can neither
+/// pre-label nor skew the distribution. Each point counts at most once,
+/// even when it is both reviewed and a vent pulse.
+class ReviewedEmotionBreakdown {
+  const ReviewedEmotionBreakdown({required this.entries, required this.total});
+
+  final List<ReviewedEmotionShare> entries;
+  final int total;
+
+  bool get isEmpty => total == 0;
+}
+
+ReviewedEmotionBreakdown reviewedEmotionBreakdown(
+  List<TemperaturePoint> points,
+) {
+  final counts = <String, int>{};
+  final valueSums = <String, double>{};
+  for (final point in points) {
+    if (point.source != 'user' && point.ventBoost <= 0) continue;
+    counts.update(point.band, (value) => value + 1, ifAbsent: () => 1);
+    valueSums.update(
+      point.band,
+      (value) => value + point.value,
+      ifAbsent: () => point.value,
+    );
+  }
+  final total = counts.values.fold<int>(0, (sum, value) => sum + value);
+  if (total == 0) {
+    return const ReviewedEmotionBreakdown(entries: [], total: 0);
+  }
+  // Fixed valence order keeps the ring stable as counts change.
+  const order = ['calm', 'neutral', 'tense'];
+  final entries = [
+    for (final band in order)
+      if (counts[band] != null)
+        ReviewedEmotionShare(
+          band: band,
+          count: counts[band]!,
+          share: counts[band]! / total,
+          averageValue: roundTo(valueSums[band]! / counts[band]!, 2),
+        ),
+  ];
+  return ReviewedEmotionBreakdown(entries: entries, total: total);
+}
+
 TemperatureLens buildTemperature(
   List<Thought> thoughts,
   List<Edge> edges, {

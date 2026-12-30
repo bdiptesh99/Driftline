@@ -7,9 +7,16 @@ import '../../app/widgets.dart';
 import '../../core/formatting.dart';
 import '../../domain/lens_models.dart';
 import '../../domain/thought.dart';
+import '../../lenses/temperature_lens.dart';
 
 String _plural(int count, String word) =>
     '$count $word${count == 1 ? '' : 's'}';
+
+Color _emotionBandColor(String band) => switch (band) {
+  'calm' => DriftColors.accent,
+  'tense' => DriftColors.tension,
+  _ => DriftColors.textSecondary,
+};
 
 const double _tempLeft = 28;
 const double _tempRight = 18;
@@ -48,6 +55,9 @@ class TemperatureView extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final thoughtById = {for (final thought in thoughts) thought.id: thought};
+    // Derived from lens.points on every build, so a review is reflected
+    // immediately; unreviewed points never enter the breakdown.
+    final breakdown = reviewedEmotionBreakdown(lens.points);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -128,6 +138,8 @@ class TemperatureView extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 16),
+        _ReviewedEmotionBreakdown(breakdown: breakdown),
+        const SizedBox(height: 14),
         LayoutBuilder(
           builder: (context, constraints) {
             final anchors = _ClusterList(
@@ -222,6 +234,176 @@ class _LegendDot extends StatelessWidget {
         Text(label, style: Theme.of(context).textTheme.labelSmall),
       ],
     );
+  }
+}
+
+class _ReviewedEmotionBreakdown extends StatelessWidget {
+  const _ReviewedEmotionBreakdown({required this.breakdown});
+
+  final ReviewedEmotionBreakdown breakdown;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final semanticsLabel = breakdown.isEmpty
+        ? 'Reviewed emotion breakdown: no reviewed emotions yet.'
+        : 'Reviewed emotion breakdown: ${breakdown.entries.map((entry) => '${entry.label} ${entry.count} of ${breakdown.total}').join(', ')}.';
+    return Semantics(
+      label: semanticsLabel,
+      child: Container(
+        key: const ValueKey('temperature-reviewed-emotions'),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: DriftColors.surfaceRaised.withValues(alpha: 0.5),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: DriftColors.outline.withValues(alpha: 0.8)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Your reviewed emotions', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 2),
+            Text(
+              'Only emotions you chose, plus vent pulses. '
+              'Unreviewed thoughts stay unlabeled here.',
+              style: theme.textTheme.labelSmall,
+            ),
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                SizedBox(
+                  width: 132,
+                  height: 132,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      CustomPaint(
+                        size: const Size(132, 132),
+                        painter: _ReviewedEmotionRingPainter(
+                          entries: breakdown.entries,
+                        ),
+                      ),
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '${breakdown.total}',
+                            style: theme.textTheme.titleLarge,
+                          ),
+                          Text('reviewed', style: theme.textTheme.labelSmall),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: breakdown.isEmpty
+                      ? Text(
+                          'Nothing reviewed yet. Review a thought and its '
+                          'emotion will appear here — no guesses.',
+                          style: theme.textTheme.bodySmall,
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            for (final entry in breakdown.entries) ...[
+                              Row(
+                                children: [
+                                  Container(
+                                    width: 8,
+                                    height: 8,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: _emotionBandColor(entry.band),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 7),
+                                  Expanded(
+                                    child: Text(
+                                      entry.label,
+                                      style: theme.textTheme.bodySmall,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${entry.count} · ${(entry.share * 100).round()}% · '
+                                    'avg ${formatTemperatureValue(entry.averageValue)}°',
+                                    style: theme.textTheme.labelSmall,
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                            ],
+                          ],
+                        ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ReviewedEmotionRingPainter extends CustomPainter {
+  const _ReviewedEmotionRingPainter({required this.entries});
+
+  final List<ReviewedEmotionShare> entries;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final radius = math.max(0.0, size.shortestSide / 2 - 8);
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    canvas.drawArc(
+      rect,
+      0,
+      math.pi * 2,
+      false,
+      Paint()
+        ..color = DriftColors.outline.withValues(alpha: 0.35)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 13
+        ..strokeCap = StrokeCap.round,
+    );
+    if (entries.isEmpty) return;
+    var start = -math.pi / 2;
+    for (final entry in entries) {
+      final sweep = entry.share * math.pi * 2;
+      // Small gap between bands; a single band stays a full ring.
+      final arcSweep = entries.length == 1
+          ? sweep
+          : math.max(0.0, sweep - 0.05);
+      canvas.drawArc(
+        rect,
+        start,
+        arcSweep,
+        false,
+        Paint()
+          ..color = _emotionBandColor(entry.band).withValues(alpha: 0.85)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 13
+          ..strokeCap = StrokeCap.round,
+      );
+      start += sweep;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ReviewedEmotionRingPainter oldDelegate) {
+    if (oldDelegate.entries.length != entries.length) return true;
+    for (var index = 0; index < entries.length; index++) {
+      final entry = entries[index];
+      final old = oldDelegate.entries[index];
+      if (entry.band != old.band ||
+          entry.count != old.count ||
+          entry.share != old.share) {
+        return true;
+      }
+    }
+    return false;
   }
 }
 
