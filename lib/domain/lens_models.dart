@@ -309,6 +309,9 @@ class HeadspacePoint {
     required this.settled,
     required this.bridgeCount,
     required this.ventMode,
+    this.isReviewed = false,
+    this.userState,
+    this.userEmotion,
   });
 
   final String thoughtId;
@@ -325,6 +328,18 @@ class HeadspacePoint {
   final bool settled;
   final int bridgeCount;
   final String ventMode;
+
+  /// Whether the underlying thought has been reviewed by the user.
+  ///
+  /// Unreviewed bubbles stay neutral in Headspace; only reviewed bubbles
+  /// expose user-chosen state/emotion below.
+  final bool isReviewed;
+
+  /// User-chosen state, set only when [isReviewed] is true.
+  final ThoughtState? userState;
+
+  /// User-chosen emotion (wire form), set only when [isReviewed] is true.
+  final String? userEmotion;
 }
 
 class HeadspaceBridge {

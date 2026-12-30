@@ -193,11 +193,12 @@ HeadspaceLens buildHeadspace(
     );
     final recency = recencyScore(thought, bounds.end, days);
     final position = positions[thought.id]!;
+    final isReviewed = thought.reviewedAt != null;
     points.add(
       HeadspacePoint(
         thoughtId: thought.id,
         clusterId: cluster?.id,
-        clusterLabel: cluster?.label,
+        clusterLabel: isReviewed ? cluster?.label : null,
         x: position[0],
         y: position[1],
         z: position[2],
@@ -213,6 +214,9 @@ HeadspaceLens buildHeadspace(
             thought.state == ThoughtState.anchor,
         bridgeCount: bridgeCount[thought.id] ?? 0,
         ventMode: thought.ventMode.wire,
+        isReviewed: isReviewed,
+        userState: isReviewed ? thought.state : null,
+        userEmotion: isReviewed ? thought.emotion.wire : null,
       ),
     );
   }

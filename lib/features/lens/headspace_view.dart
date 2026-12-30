@@ -232,6 +232,7 @@ class _HeadspaceViewState extends State<HeadspaceView> {
             _LegendItem(color: DriftColors.tension, label: 'tension'),
             _LegendItem(color: DriftColors.anchor, label: 'anchor'),
             _LegendItem(color: DriftColors.decision, label: 'decision'),
+            _LegendItem(color: Color(0xFF8A9BA3), label: 'unreviewed'),
           ],
         ),
       ],
@@ -377,8 +378,18 @@ class _HeadspacePainter extends CustomPainter {
       );
       if (radius <= 0.2) continue;
       final dimmed = dimmedForFocus(point);
-      final alpha = dimmed ? 0.18 : 1.0;
-      final color = stateColor(point.state);
+      final unreviewed = !point.isReviewed;
+      // Unreviewed bubbles are soft, neutral and translucent: no state
+      // colour, faint glow, and no settled marker until the user reviews
+      // them. Reviewed bubbles use the user-chosen state when present.
+      final alpha = (dimmed ? 0.18 : 1.0) * (unreviewed ? 0.55 : 1.0);
+      final color = unreviewed
+          ? const Color(0xFF8A9BA3)
+          : stateColor(
+              point.isReviewed && point.userState != null
+                  ? point.userState!
+                  : point.state,
+            );
       final center = Offset(bubble.x, bubble.y);
 
       // Outer glow.
@@ -389,7 +400,7 @@ class _HeadspacePainter extends CustomPainter {
         Paint()
           ..shader = RadialGradient(
             colors: [
-              color.withValues(alpha: 0.28 * alpha),
+              color.withValues(alpha: (unreviewed ? 0.10 : 0.28) * alpha),
               color.withValues(alpha: 0.0),
             ],
           ).createShader(Rect.fromCircle(center: center, radius: glowRadius)),
@@ -404,7 +415,7 @@ class _HeadspacePainter extends CustomPainter {
             Color.lerp(
               color,
               Colors.white,
-              0.55,
+              unreviewed ? 0.22 : 0.55,
             )!.withValues(alpha: 0.94 * alpha),
             color.withValues(alpha: 0.88 * alpha),
             Color.lerp(
@@ -437,7 +448,7 @@ class _HeadspacePainter extends CustomPainter {
             ..color = DriftColors.warm.withValues(alpha: 0.5 * alpha),
         );
       }
-      if (point.settled) {
+      if (point.settled && point.isReviewed) {
         canvas.drawCircle(
           center,
           radius * 0.36,
