@@ -374,4 +374,134 @@ void main() {
       expect(trajectory.totalThoughts, 1);
     },
   );
+
+  test('emotion-only reviewed thought counts as reviewed in gravity and trajectory', () async {
+    final env = TestEnv();
+    addTearDown(env.close);
+    Future<Thought> insertWalk(String content) => env.thoughts.insertRawThought(
+      content: content,
+      state: ThoughtState.spark,
+      stateConfidence: 0.5,
+      inferredTemperature: 3.0,
+      inferenceVersion: inferenceVersion,
+      emotion: RawEmotion.calm,
+      stateOrigin: StateOrigin.inferred,
+      createdAt: fixedNow,
+    );
+    final first = await insertWalk('Morning walk by the river feels calm.');
+    final second = await insertWalk(
+      'Morning walk by the river feels calm today.',
+    );
+    final third = await insertWalk(
+      'Morning walk by the river feels calm again.',
+    );
+    // Emotion-only review: emotion origin becomes user, state stays inferred.
+    final reviewedFirst = first.copyWith(
+      reviewStatus: ReviewStatus.reviewed,
+      emotionOrigin: EmotionOrigin.user,
+    );
+    expect(reviewedFirst.reviewStatus, ReviewStatus.reviewed);
+    expect(reviewedFirst.emotionOrigin, EmotionOrigin.user);
+    expect(reviewedFirst.stateOrigin, StateOrigin.inferred);
+
+    final gravity = buildGravity([reviewedFirst, second, third], now: fixedNow);
+    expect(gravity.clusters, hasLength(1));
+    expect(gravity.clusters.single.isReviewed, isTrue);
+
+    final trajectory = buildTrajectory(
+      [reviewedFirst, second, third],
+      const [],
+      now: fixedNow,
+    );
+    final points = trajectory.threads.expand((t) => t.points).toList();
+    expect(
+      points.firstWhere((p) => p.thoughtId == reviewedFirst.id).isReviewed,
+      isTrue,
+    );
+    expect(
+      points.firstWhere((p) => p.thoughtId == second.id).isReviewed,
+      isFalse,
+    );
+  });
+
+  test(
+    'unreviewed thought stays unreviewed in gravity and trajectory',
+    () async {
+      final env = TestEnv();
+      addTearDown(env.close);
+      Future<Thought> insertWalk(String content) =>
+          env.thoughts.insertRawThought(
+            content: content,
+            state: ThoughtState.spark,
+            stateConfidence: 0.5,
+            inferredTemperature: 3.0,
+            inferenceVersion: inferenceVersion,
+            emotion: RawEmotion.calm,
+            stateOrigin: StateOrigin.inferred,
+            createdAt: fixedNow,
+          );
+      final first = await insertWalk('Morning walk by the river feels calm.');
+      final second = await insertWalk(
+        'Morning walk by the river feels calm today.',
+      );
+      final third = await insertWalk(
+        'Morning walk by the river feels calm again.',
+      );
+      // Inferred emotion and state are present, but nothing was reviewed.
+      expect(first.reviewStatus, ReviewStatus.unreviewed);
+      expect(first.emotionOrigin, EmotionOrigin.inferred);
+      expect(first.stateOrigin, StateOrigin.inferred);
+
+      final gravity = buildGravity([first, second, third], now: fixedNow);
+      expect(gravity.clusters, hasLength(1));
+      expect(gravity.clusters.single.isReviewed, isFalse);
+
+      final trajectory = buildTrajectory(
+        [first, second, third],
+        const [],
+        now: fixedNow,
+      );
+      final points = trajectory.threads.expand((t) => t.points).toList();
+      expect(
+        points.firstWhere((p) => p.thoughtId == first.id).isReviewed,
+        isFalse,
+      );
+    },
+  );
+
+  test(
+    'temperature source breakdown updates when a thought is reviewed',
+    () async {
+      final env = TestEnv();
+      addTearDown(env.close);
+      final thought = await env.thoughts.insertRawThought(
+        content: 'Morning walk by the river feels calm.',
+        state: ThoughtState.spark,
+        stateConfidence: 0.5,
+        inferredTemperature: 3.0,
+        inferenceVersion: inferenceVersion,
+        emotion: RawEmotion.calm,
+        stateOrigin: StateOrigin.inferred,
+        createdAt: fixedNow,
+      );
+      Map<String, int> sourceCounts(List<Thought> thoughts) {
+        final lens = buildTemperature(thoughts, const [], now: fixedNow);
+        return {
+          for (final source in {'user', 'inferred'})
+            source: lens.points.where((p) => p.source == source).length,
+        };
+      }
+
+      expect(thought.reviewStatus, ReviewStatus.unreviewed);
+      expect(sourceCounts([thought]), {'user': 0, 'inferred': 1});
+
+      final reviewed = thought.copyWith(
+        reviewStatus: ReviewStatus.reviewed,
+        emotionOrigin: EmotionOrigin.user,
+      );
+      expect(reviewed.reviewStatus, ReviewStatus.reviewed);
+      expect(reviewed.stateOrigin, StateOrigin.inferred);
+      expect(sourceCounts([reviewed]), {'user': 1, 'inferred': 0});
+    },
+  );
 }
