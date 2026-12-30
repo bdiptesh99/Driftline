@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/driftline_controller.dart';
 import '../../app/theme.dart';
 import '../../app/widgets.dart';
+import '../../domain/thought.dart';
+import '../../domain/vent.dart';
 import 'gravity_view.dart';
 import 'headspace_view.dart';
 import 'lens_controller.dart';
@@ -50,6 +52,16 @@ class _LensPanelState extends State<LensPanel> {
       builder: (context, _) {
         final selected = _controller.selected;
         final focusedCluster = _controller.focusedClusterId;
+        final unreviewed =
+            app.allThoughts
+                .where(
+                  (thought) =>
+                      !thought.isDeleted &&
+                      thought.reviewStatus == ReviewStatus.unreviewed &&
+                      thought.ventMode != VentMode.vent,
+                )
+                .toList()
+              ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -69,6 +81,22 @@ class _LensPanelState extends State<LensPanel> {
               'Quiet mode: nothing here is a score, streak, or verdict.',
               style: theme.textTheme.labelSmall,
             ),
+            if (unreviewed.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: InkWell(
+                  key: const ValueKey('lens-review-pill'),
+                  onTap: () => widget.onInspect(unreviewed.first.id),
+                  borderRadius: BorderRadius.circular(999),
+                  child: QuietPill(
+                    label: 'Review (${unreviewed.length})',
+                    icon: Icons.rate_review_outlined,
+                    color: DriftColors.accent,
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 16),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
