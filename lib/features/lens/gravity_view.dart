@@ -53,6 +53,34 @@ List<GravityBubbleLayout> layoutGravityBubbles(GravityLens lens, Size size) {
   ];
 }
 
+bool _isReviewed(Thought thought) =>
+    thought.reviewStatus == ReviewStatus.reviewed;
+
+ThoughtState? _reviewedDominantState(
+  GravityCluster cluster,
+  Map<String, Thought> thoughtById,
+) {
+  final counts = <ThoughtState, int>{};
+  for (final thoughtId in cluster.thoughtIds) {
+    final thought = thoughtById[thoughtId];
+    if (thought == null || !_isReviewed(thought)) continue;
+    counts[thought.state] = (counts[thought.state] ?? 0) + 1;
+  }
+  if (counts.isEmpty) return null;
+  return counts.entries.reduce((a, b) => b.value > a.value ? b : a).key;
+}
+
+Color _gravityClusterColor(
+  GravityCluster cluster,
+  Map<String, Thought> thoughtById,
+) {
+  if (!cluster.isReviewed) return DriftColors.textMuted;
+  final reviewedState = _reviewedDominantState(cluster, thoughtById);
+  return reviewedState == null
+      ? DriftColors.textMuted
+      : stateColor(reviewedState);
+}
+
 List<Offset> layoutMutedDots(GravityLens lens, Size size) {
   final dots = <Offset>[];
   final y = size.height - 14;
@@ -136,6 +164,10 @@ class GravityView extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final thoughtById = {for (final thought in thoughts) thought.id: thought};
+    final clusterColors = {
+      for (final cluster in lens.clusters)
+        cluster.id: _gravityClusterColor(cluster, thoughtById),
+    };
     GravityCluster? focused;
     for (final cluster in lens.clusters) {
       if (cluster.id == focusedClusterId) focused = cluster;
@@ -201,6 +233,7 @@ class GravityView extends StatelessWidget {
                     mutedDots: mutedDots,
                     mutedIds: lens.mutedThoughtIds,
                     focusedClusterId: focusedClusterId,
+                    clusterColors: clusterColors,
                   ),
                   child: Semantics(
                     label:
@@ -234,7 +267,8 @@ class GravityView extends StatelessWidget {
                   height: 9,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: stateColor(cluster.dominantState),
+                    color:
+                        clusterColors[cluster.id] ?? DriftColors.textMuted,
                   ),
                 ),
                 label: Text('${cluster.label} · ${cluster.size}'),
@@ -338,12 +372,14 @@ class _GravityPainter extends CustomPainter {
     required this.mutedDots,
     required this.mutedIds,
     required this.focusedClusterId,
+    required this.clusterColors,
   });
 
   final List<GravityBubbleLayout> layout;
   final List<Offset> mutedDots;
   final List<String> mutedIds;
   final String? focusedClusterId;
+  final Map<String, Color> clusterColors;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -360,7 +396,7 @@ class _GravityPainter extends CustomPainter {
 
     for (final bubble in layout) {
       final cluster = bubble.cluster;
-      final color = stateColor(cluster.dominantState);
+      final color = clusterColors[cluster.id] ?? DriftColors.textMuted;
       final dimmed = focusedClusterId != null && focusedClusterId != cluster.id;
       final alpha = dimmed ? 0.18 : 1.0;
       final glowAlpha = ((0.16 + 0.3 * cluster.brightness) * alpha).clamp(
@@ -468,7 +504,8 @@ class _GravityPainter extends CustomPainter {
   bool shouldRepaint(_GravityPainter oldDelegate) {
     return oldDelegate.layout != layout ||
         oldDelegate.mutedDots != mutedDots ||
-        oldDelegate.focusedClusterId != focusedClusterId;
+        oldDelegate.focusedClusterId != focusedClusterId ||
+        oldDelegate.clusterColors != clusterColors;
   }
 }
 
@@ -497,7 +534,9 @@ class _ThoughtRow extends StatelessWidget {
                 height: 7,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: stateColor(thought.state),
+                  color: _isReviewed(thought)
+                      ? stateColor(thought.state)
+                      : DriftColors.textMuted,
                 ),
               ),
             ),

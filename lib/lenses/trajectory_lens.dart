@@ -99,6 +99,7 @@ TrajectoryLens buildTrajectory(
           threadId: threadIdFor(thought.id),
           day: thoughtDays[thought.id]!,
           stateOrigin: thought.stateOrigin,
+          isReviewed: thought.reviewStatus == ReviewStatus.reviewed,
         ),
   ];
 
@@ -180,6 +181,7 @@ TrajectoryThread _buildThread(
             ? (thought.pulse?.emotion ?? thought.emotion.wire)
             : null,
         ventBoost: thought.isVent ? thought.pulse?.intensityBoost : null,
+        isReviewed: thought.reviewStatus == ReviewStatus.reviewed,
       ),
     );
   }

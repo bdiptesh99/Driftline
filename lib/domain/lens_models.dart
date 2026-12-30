@@ -12,6 +12,7 @@ class GravityCluster {
     required this.brightness,
     required this.dominantState,
     this.isManualLabel = false,
+    this.isReviewed = false,
   });
 
   final String id;
@@ -23,6 +24,12 @@ class GravityCluster {
   final double brightness;
   final ThoughtState dominantState;
   final bool isManualLabel;
+
+  /// Whether at least one thought in this cluster has been reviewed
+  /// (`thought.reviewStatus == ReviewStatus.reviewed`). Unreviewed
+  /// clusters render neutrally; an emotion-only review counts even when
+  /// `stateOrigin` remains inferred.
+  final bool isReviewed;
 }
 
 class GravityLens {
@@ -54,6 +61,7 @@ class TrajectoryPoint {
     this.isVent = false,
     this.ventEmotion,
     this.ventBoost,
+    this.isReviewed = false,
   });
 
   final String thoughtId;
@@ -62,6 +70,11 @@ class TrajectoryPoint {
   final ThoughtState state;
   final StateOrigin stateOrigin;
   final int? temperature;
+
+  /// Whether the underlying thought has been reviewed by the user
+  /// (`thought.reviewStatus == ReviewStatus.reviewed`). Unreviewed
+  /// points render neutrally; reviewed points are coloured by state.
+  final bool isReviewed;
 
   /// Vent pulses render as subtle textless markers on the trajectory.
   final bool isVent;
@@ -115,12 +128,17 @@ class TrajectoryDecision {
     required this.threadId,
     required this.day,
     required this.stateOrigin,
+    this.isReviewed = false,
   });
 
   final String thoughtId;
   final String threadId;
   final double day;
   final StateOrigin stateOrigin;
+
+  /// Whether the underlying thought has been reviewed by the user
+  /// (`thought.reviewStatus == ReviewStatus.reviewed`).
+  final bool isReviewed;
 }
 
 class TrajectoryEvent {

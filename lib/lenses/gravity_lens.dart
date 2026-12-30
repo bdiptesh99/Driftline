@@ -22,6 +22,7 @@ GravityLens buildGravity(
     embeddings: embeddings,
     labelOverrides: clusterLabels,
   );
+  final thoughtById = {for (final thought in windowThoughts) thought.id: thought};
   final shown = clustering.clusters.take(maxGravityClusters).toList();
   final hidden = clustering.clusters.skip(maxGravityClusters).toList();
   final muted = [
@@ -44,6 +45,10 @@ GravityLens buildGravity(
           brightness: roundTo(0.35 + 0.65 * cluster.recency, 3),
           dominantState: cluster.dominantState,
           isManualLabel: cluster.isManualLabel,
+          isReviewed: cluster.thoughtIds.any(
+            (thoughtId) =>
+                thoughtById[thoughtId]?.reviewStatus == ReviewStatus.reviewed,
+          ),
         ),
     ],
     recurringClusterCount: clustering.clusters.length,

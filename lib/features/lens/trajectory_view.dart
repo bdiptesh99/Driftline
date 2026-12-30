@@ -66,6 +66,9 @@ _TrajectoryGeometry _layoutTrajectory(
   );
 }
 
+bool _isReviewedThought(Thought thought) =>
+    thought.reviewStatus == ReviewStatus.reviewed;
+
 class TrajectoryView extends StatelessWidget {
   const TrajectoryView({
     super.key,
@@ -83,7 +86,40 @@ class TrajectoryView extends StatelessWidget {
     final theme = Theme.of(context);
     final thoughtById = {for (final thought in thoughts) thought.id: thought};
     final edgeById = {for (final edge in lens.edges) edge.id: edge};
-    final merges = lens.events.where((event) => event.type == 'merge').toList();
+    bool bothReviewed(TrajectoryEdge edge) {
+      final from = thoughtById[edge.fromThoughtId];
+      final to = thoughtById[edge.toThoughtId];
+      return from != null &&
+          to != null &&
+          _isReviewedThought(from) &&
+          _isReviewedThought(to);
+    }
+
+    final visibleEdges = lens.edges.where(bothReviewed).toList();
+    final reviewedDecisions = lens.decisions
+        .where(
+          (decision) =>
+              decision.isReviewed ||
+              thoughtById[decision.thoughtId]?.reviewStatus ==
+                  ReviewStatus.reviewed,
+        )
+        .toList();
+    final merges = lens.events
+        .where(
+          (event) =>
+              event.type == 'merge' &&
+              event.edgeId != null &&
+              edgeById[event.edgeId] != null &&
+              bothReviewed(edgeById[event.edgeId]!),
+        )
+        .toList();
+    final reviewedIds = <String>{
+      for (final thread in lens.threads)
+        for (final point in thread.points)
+          if (point.isReviewed) point.thoughtId,
+      for (final thought in thoughts)
+        if (thought.reviewStatus == ReviewStatus.reviewed) thought.id,
+    };
     final height = (lens.threads.length * 42.0 + 70)
         .clamp(190.0, 420.0)
         .toDouble();
@@ -105,12 +141,12 @@ class TrajectoryView extends StatelessWidget {
               icon: Icons.view_stream_outlined,
             ),
             QuietPill(
-              label: '${lens.edges.length} active links',
+              label: '${visibleEdges.length} active links',
               color: DriftColors.spark,
               icon: Icons.link,
             ),
             QuietPill(
-              label: '${lens.decisions.length} decisions',
+              label: '${reviewedDecisions.length} decisions',
               color: DriftColors.decision,
               icon: Icons.diamond_outlined,
             ),
@@ -147,11 +183,14 @@ class TrajectoryView extends StatelessWidget {
                     if (closestId != null) onInspect(closestId);
                   },
                   child: CustomPaint(
-                    painter: _TrajectoryPainter(lens: lens),
+                    painter: _TrajectoryPainter(
+                      lens: lens,
+                      reviewedIds: reviewedIds,
+                    ),
                     child: Semantics(
                       label:
                           'Trajectory timeline with ${lens.threads.length} '
-                          'threads, ${lens.edges.length} links, and '
+                          'threads, ${visibleEdges.length} links, and '
                           '${lens.decisions.length} decisions.',
                       child: const SizedBox.expand(),
                     ),
@@ -239,11 +278,11 @@ class TrajectoryView extends StatelessWidget {
               );
             }(),
         ],
-        if (lens.decisions.isNotEmpty) ...[
+        if (reviewedDecisions.isNotEmpty) ...[
           const SizedBox(height: 14),
           Text('Decisions', style: theme.textTheme.titleSmall),
           const SizedBox(height: 6),
-          for (final decision in lens.decisions)
+          for (final decision in reviewedDecisions)
             if (thoughtById[decision.thoughtId] != null)
               InkWell(
                 key: ValueKey('trajectory-decision-${decision.thoughtId}'),
@@ -275,7 +314,8 @@ class TrajectoryView extends StatelessWidget {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        decision.stateOrigin == StateOrigin.user
+                        thoughtById[decision.thoughtId]?.reviewStatus ==
+                                ReviewStatus.reviewed
                             ? 'Day ${decision.day.round()} · yours'
                             : 'Day ${decision.day.round()}',
                         style: theme.textTheme.labelSmall,
@@ -285,7 +325,7 @@ class TrajectoryView extends StatelessWidget {
                 ),
               ),
         ],
-        if (lens.decisions.isEmpty && merges.isEmpty)
+        if (reviewedDecisions.isEmpty && merges.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 12),
             child: Text(
@@ -300,13 +340,15 @@ class TrajectoryView extends StatelessWidget {
 }
 
 class _TrajectoryPainter extends CustomPainter {
-  const _TrajectoryPainter({required this.lens});
+  const _TrajectoryPainter({required this.lens, required this.reviewedIds});
 
   final TrajectoryLens lens;
+  final Set<String> reviewedIds;
 
   @override
   void paint(Canvas canvas, Size size) {
     final geometry = _layoutTrajectory(lens, size);
+    bool reviewed(String thoughtId) => reviewedIds.contains(thoughtId);
     const left = 94.0;
     const right = 18.0;
     const top = 16.0;
@@ -382,8 +424,11 @@ class _TrajectoryPainter extends CustomPainter {
       }
     }
 
-    // Links under points.
+    // Links under points. Hide inferred edges until both ends are reviewed.
     for (final edge in lens.edges) {
+      if (!reviewed(edge.fromThoughtId) || !reviewed(edge.toThoughtId)) {
+        continue;
+      }
       final from = geometry.positions[edge.fromThoughtId];
       final to = geometry.positions[edge.toThoughtId];
       if (from == null || to == null) continue;
@@ -433,6 +478,23 @@ class _TrajectoryPainter extends CustomPainter {
           );
           continue;
         }
+        if (!reviewed(point.thoughtId)) {
+          // Unreviewed: soft neutral/translucent dot, no state colour
+          // or shape until the thought is reviewed.
+          canvas.drawCircle(
+            position,
+            9,
+            Paint()..color = DriftColors.textMuted.withValues(alpha: 0.16),
+          );
+          canvas.drawCircle(
+            position,
+            4.8,
+            Paint()
+              ..color = DriftColors.textMuted.withValues(alpha: 0.55)
+              ..style = PaintingStyle.fill,
+          );
+          continue;
+        }
         final color = stateColor(point.state);
         final glow = Paint()..color = color.withValues(alpha: 0.22);
         canvas.drawCircle(
@@ -452,7 +514,7 @@ class _TrajectoryPainter extends CustomPainter {
         } else {
           canvas.drawCircle(position, 4.8, fill);
         }
-        if (point.stateOrigin == StateOrigin.user) {
+        if (reviewedIds.contains(point.thoughtId)) {
           canvas.drawCircle(
             position,
             point.state == ThoughtState.decision ? 8.6 : 7.4,
@@ -501,7 +563,9 @@ class _TrajectoryPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_TrajectoryPainter oldDelegate) =>
-      oldDelegate.lens != lens;
+      oldDelegate.lens != lens ||
+      oldDelegate.reviewedIds.length != reviewedIds.length ||
+      !oldDelegate.reviewedIds.containsAll(reviewedIds);
 }
 
 class _EmptyLensNote extends StatelessWidget {
