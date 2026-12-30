@@ -7,6 +7,7 @@ import '../../app/theme.dart';
 import '../../app/widgets.dart';
 import '../../core/formatting.dart';
 import '../../domain/edge.dart';
+import '../../domain/emotion.dart';
 import '../../domain/thought.dart';
 import '../../domain/vent.dart';
 import '../../lenses/temperature_lens.dart';
@@ -130,8 +131,7 @@ class _InspectorBody extends StatelessWidget {
         title: const Text('Tombstone this thought?'),
         content: const Text(
           'It will fade from the lenses but stay as a soft tombstone so sync '
-          'remembers it. Burned words were never stored; sealed words stay in '
-          'the hidden layer.',
+          'remembers it. Released vent words were never stored.',
         ),
         actions: [
           TextButton(
@@ -229,41 +229,19 @@ class _InspectorBody extends StatelessWidget {
                         thought.displayContent,
                         key: const ValueKey('inspector-content'),
                         style: theme.textTheme.bodyLarge?.copyWith(
-                          color: thought.ventMode.name == 'seal'
+                          color: thought.isVent
                               ? DriftColors.textSecondary
                               : DriftColors.textPrimary,
-                          fontStyle: thought.ventMode.name == 'seal'
+                          fontStyle: thought.isVent
                               ? FontStyle.italic
                               : FontStyle.normal,
                         ),
                       ),
-                      if (thought.isSealed) ...[
-                        const SizedBox(height: 10),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Icon(
-                              Icons.lock_outline,
-                              size: 13,
-                              color: DriftColors.textMuted,
-                            ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                'Sealed words stay in the hidden local layer. '
-                                'They are never shown in lenses, exported, or '
-                                'synced.',
-                                style: theme.textTheme.labelSmall,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                      if (thought.isBurned) ...[
+                      if (thought.isVent) ...[
                         const SizedBox(height: 10),
                         Text(
-                          'Burned words were never stored or synced. Only this '
-                          'pulse remains.',
+                          'Released words were never stored or synced. Only '
+                          'this pulse remains.',
                           style: theme.textTheme.labelSmall,
                         ),
                       ],
@@ -276,10 +254,9 @@ class _InspectorBody extends StatelessWidget {
                   runSpacing: 8,
                   children: [
                     QuietPill(
-                      label: thought.temperature != null
-                          ? 'Temperature ${thought.temperature} · yours'
-                          : 'Temperature ${formatTemperatureValue(resolved.value)}'
-                                ' · inferred',
+                      label:
+                          '${thought.emotion.label}'
+                          ' · ${thought.isUserEmotion ? 'yours' : 'inferred'}',
                       color: temperatureColor(resolved.value),
                       icon: Icons.thermostat_outlined,
                     ),
@@ -289,7 +266,7 @@ class _InspectorBody extends StatelessWidget {
                             '${ventEmotionLabel(thought.pulse!.emotion)} '
                             'pulse · +${thought.pulse!.intensityBoost.toStringAsFixed(2)} glow',
                         color: DriftColors.warm,
-                        icon: Icons.local_fire_department_outlined,
+                        icon: Icons.air,
                       ),
                     QuietPill(
                       label: thought.ventMode.wire == 'none'
@@ -298,9 +275,7 @@ class _InspectorBody extends StatelessWidget {
                                 : thought.source.wire == 'import'
                                 ? 'Imported'
                                 : 'Captured locally')
-                          : thought.ventMode.wire == 'burn'
-                          ? 'Burned vent'
-                          : 'Sealed vent',
+                          : 'Released vent',
                       color: DriftColors.textMuted,
                       icon: Icons.schedule,
                     ),
@@ -309,7 +284,7 @@ class _InspectorBody extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text(
                   '${formatDateTime(thought.createdAt)} · '
-                  '${thought.ventMode.name == 'none' ? thought.source.wire : 'vent:${thought.ventMode.wire}'}',
+                  '${thought.ventMode == VentMode.none ? thought.source.wire : 'vent:${thought.ventMode.wire}'}',
                   style: theme.textTheme.labelSmall,
                 ),
                 const SizedBox(height: 20),
@@ -343,6 +318,33 @@ class _InspectorBody extends StatelessWidget {
                 Text(
                   stateTint == DriftColors.spark ? '' : thought.state.blurb,
                   style: theme.textTheme.labelSmall,
+                ),
+                const SizedBox(height: 20),
+                Text('Emotion', style: theme.textTheme.titleSmall),
+                const SizedBox(height: 4),
+                Text(
+                  thought.isUserEmotion
+                      ? 'You set this. Inference will never overwrite your '
+                            'choice.'
+                      : 'Inferred locally. Override it if it does not fit — '
+                            'your choice is kept.',
+                  style: theme.textTheme.labelSmall,
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 7,
+                  runSpacing: 7,
+                  children: [
+                    for (final emotion in RawEmotion.values)
+                      ChoiceChip(
+                        key: ValueKey('inspector-emotion-${emotion.wire}'),
+                        label: Text(emotion.label),
+                        selected: thought.emotion == emotion,
+                        onSelected: (_) {
+                          app.overrideEmotion(thought.id, emotion);
+                        },
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 20),
                 Row(

@@ -3,10 +3,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/driftline_controller.dart';
 import '../../app/theme.dart';
 import '../../app/widgets.dart';
-import '../../core/formatting.dart';
 import '../../core/ids.dart';
-import '../../domain/vent.dart';
+import '../../domain/emotion.dart';
 import 'capture_controller.dart';
+
+const String _captureInfoCopy =
+    'Stored only on this device — nothing is sent anywhere. '
+    'Vent keeps only a textless pulse; the words are never stored or synced.';
 
 class CapturePanel extends StatefulWidget {
   const CapturePanel({super.key, required this.app});
@@ -37,275 +40,373 @@ class _CapturePanelState extends State<CapturePanel> {
     return ListenableBuilder(
       listenable: _controller,
       builder: (context, _) {
-        final theme = Theme.of(context);
-        final controller = _controller;
-        final canSubmit = controller.hasText && !controller.submitting;
-        final actionLabel = !controller.ventEnabled
-            ? 'Keep thought'
-            : controller.ventMode == VentMode.burn
-            ? 'Burn to pulse'
-            : 'Seal privately';
-        return PanelCard(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SectionHeading(
-                title: 'Capture',
-                subtitle:
-                    'One unforced thought at a time. '
-                    'No folders, no tags, no required state.',
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                key: const ValueKey('capture-input'),
-                controller: controller.textController,
-                enabled: !controller.submitting,
-                minLines: 4,
-                maxLines: 9,
-                maxLength: maxThoughtLength,
-                buildCounter:
-                    (
-                      context, {
-                      required int currentLength,
-                      required bool isFocused,
-                      required int? maxLength,
-                    }) {
-                      if (currentLength < maxThoughtLength - 400) return null;
-                      return Text(
-                        '$currentLength / $maxThoughtLength',
-                        style: theme.textTheme.labelSmall,
-                      );
-                    },
-                style: theme.textTheme.bodyLarge,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(
-                  hintText: "What's on your mind?",
-                ),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Temperature',
-                      style: theme.textTheme.titleSmall,
-                    ),
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final bounded =
+                constraints.hasBoundedHeight && constraints.maxHeight >= 420;
+            return _buildSurface(context, expandCanvas: bounded);
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildSurface(BuildContext context, {required bool expandCanvas}) {
+    final theme = Theme.of(context);
+    final controller = _controller;
+    final canSubmit = controller.hasText && !controller.submitting;
+    final ventOn = controller.ventEnabled;
+    final actionLabel = ventOn ? 'Release' : 'Drop ↑';
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      child: AnimatedContainer(
+        key: const ValueKey('capture-surface'),
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: ventOn
+              ? Color.alphaBlend(
+                  DriftColors.warm.withValues(alpha: 0.07),
+                  DriftColors.surface,
+                )
+              : DriftColors.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: ventOn
+                ? DriftColors.warm.withValues(alpha: 0.55)
+                : DriftColors.outline.withValues(alpha: 0.7),
+          ),
+          boxShadow: ventOn
+              ? [
+                  BoxShadow(
+                    color: DriftColors.warm.withValues(alpha: 0.10),
+                    blurRadius: 26,
+                    spreadRadius: 1,
                   ),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      'optional · tap again to clear',
-                      textAlign: TextAlign.end,
-                      style: theme.textTheme.labelSmall,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (var value = 1; value <= 5; value++)
-                    ChoiceChip(
-                      key: ValueKey('temperature-$value'),
-                      label: Text(
-                        '$value ${temperatureLabel(value.toDouble())}',
-                      ),
-                      selected: controller.temperature == value,
-                      onSelected: controller.submitting
-                          ? null
-                          : (selected) => controller.selectTemperature(
-                              selected ? value : null,
-                            ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 18),
-              Container(
-                padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-                decoration: BoxDecoration(
-                  color: DriftColors.surfaceRaised.withValues(alpha: 0.55),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: DriftColors.outline.withValues(alpha: 0.8),
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Vent this one',
-                                style: theme.textTheme.titleSmall,
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'Off by default. Never silently deleted.',
-                                style: theme.textTheme.labelSmall,
-                              ),
-                            ],
-                          ),
-                        ),
-                        Switch(
-                          key: const ValueKey('vent-switch'),
-                          value: controller.ventEnabled,
-                          onChanged: controller.submitting
-                              ? null
-                              : controller.setVentEnabled,
-                        ),
-                      ],
-                    ),
-                    if (controller.ventEnabled) ...[
-                      const SizedBox(height: 12),
-                      SegmentedButton<VentMode>(
-                        segments: const [
-                          ButtonSegment(
-                            value: VentMode.burn,
-                            label: Text('Burn'),
-                            icon: Icon(
-                              Icons.local_fire_department_outlined,
-                              size: 16,
-                            ),
-                          ),
-                          ButtonSegment(
-                            value: VentMode.seal,
-                            label: Text('Seal'),
-                            icon: Icon(Icons.lock_outline, size: 16),
-                          ),
-                        ],
-                        selected: {controller.ventMode},
-                        onSelectionChanged: (selection) =>
-                            controller.setVentMode(selection.first),
-                        style: ButtonStyle(
-                          visualDensity: VisualDensity.compact,
-                          textStyle: WidgetStatePropertyAll(
-                            theme.textTheme.labelLarge,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        controller.ventMode == VentMode.burn
-                            ? 'Burn keeps only a pulse — time, emotion, and '
-                                  'temperature glow. The words are never stored '
-                                  'or synced.'
-                            : 'Seal keeps the words only in a hidden local '
-                                  'layer. They are never shown in lenses, '
-                                  'exported, or synced.',
-                        style: theme.textTheme.bodySmall,
-                      ),
-                      const SizedBox(height: 12),
-                      Text('Emotion', style: theme.textTheme.labelSmall),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          for (final emotion in ventEmotionOptions)
-                            ChoiceChip(
-                              key: ValueKey('emotion-$emotion'),
-                              label: Text(ventEmotionLabel(emotion)),
-                              selected: controller.emotion == emotion,
-                              onSelected: controller.submitting
-                                  ? null
-                                  : (_) => controller.setEmotion(emotion),
-                              visualDensity: VisualDensity.compact,
-                            ),
-                        ],
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              if (controller.confirmation != null) ...[
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: DriftColors.accent.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: DriftColors.accent.withValues(alpha: 0.3),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.check_circle_outline,
-                        size: 16,
-                        color: DriftColors.accent,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          controller.confirmation!,
-                          key: const ValueKey('capture-confirmation'),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: DriftColors.accent,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-              if (controller.error != null) ...[
-                const SizedBox(height: 12),
-                Text(
-                  controller.error!,
-                  key: const ValueKey('capture-error'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: DriftColors.danger,
-                  ),
-                ),
-              ],
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.icon(
-                      key: const ValueKey('capture-submit'),
-                      onPressed: canSubmit ? controller.submit : null,
-                      icon: controller.submitting
-                          ? const SizedBox(
-                              width: 15,
-                              height: 15,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : Icon(
-                              controller.ventEnabled
-                                  ? controller.ventMode == VentMode.burn
-                                        ? Icons.local_fire_department_outlined
-                                        : Icons.lock_outline
-                                  : Icons.add,
-                              size: 18,
-                            ),
-                      label: Text(actionLabel),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Text(
-                'Saved only on this device. Inference runs locally; nothing is '
-                'sent anywhere.',
+                ]
+              : const [],
+        ),
+        child: _buildCanvasColumn(
+          context,
+          theme,
+          controller,
+          canSubmit: canSubmit,
+          ventOn: ventOn,
+          actionLabel: actionLabel,
+          expandCanvas: expandCanvas,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCanvasColumn(
+    BuildContext context,
+    ThemeData theme,
+    CaptureController controller, {
+    required bool canSubmit,
+    required bool ventOn,
+    required String actionLabel,
+    required bool expandCanvas,
+  }) {
+    final writingField = AnimatedOpacity(
+      opacity: controller.justReleased ? 0.22 : 1.0,
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOut,
+      child: TextField(
+        key: const ValueKey('capture-input'),
+        controller: controller.textController,
+        enabled: !controller.submitting,
+        expands: expandCanvas,
+        minLines: expandCanvas ? null : 8,
+        maxLines: expandCanvas ? null : null,
+        maxLength: maxThoughtLength,
+        textAlignVertical: expandCanvas
+            ? TextAlignVertical.top
+            : TextAlignVertical.center,
+        buildCounter:
+            (
+              context, {
+              required int currentLength,
+              required bool isFocused,
+              required int? maxLength,
+            }) {
+              if (currentLength < maxThoughtLength - 400) return null;
+              return Text(
+                '$currentLength / $maxThoughtLength',
                 style: theme.textTheme.labelSmall,
+              );
+            },
+        style: theme.textTheme.bodyLarge?.copyWith(fontSize: 16, height: 1.5),
+        textCapitalization: TextCapitalization.sentences,
+        decoration: InputDecoration(
+          hintText: "What's on your mind?",
+          filled: true,
+          fillColor: ventOn
+              ? DriftColors.warm.withValues(alpha: 0.04)
+              : const Color(0xFF0C151A),
+          contentPadding: const EdgeInsets.all(16),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: BorderSide(
+              color: ventOn
+                  ? DriftColors.warm.withValues(alpha: 0.4)
+                  : DriftColors.outline,
+            ),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: BorderSide(
+              color: ventOn
+                  ? DriftColors.warm.withValues(alpha: 0.4)
+                  : DriftColors.outline,
+            ),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: BorderSide(
+              color: ventOn ? DriftColors.warm : DriftColors.accent,
+              width: 1.3,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final children = <Widget>[
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Expanded(
+            child: SectionHeading(
+              title: 'Capture',
+              subtitle: 'One unforced thought at a time.',
+            ),
+          ),
+          const SizedBox(width: 4),
+          IconButton(
+            key: const ValueKey('capture-info'),
+            tooltip: _captureInfoCopy,
+            onPressed: () {},
+            icon: const Icon(Icons.info_outline, size: 18),
+            color: DriftColors.textMuted,
+            visualDensity: VisualDensity.compact,
+          ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      if (expandCanvas) Expanded(child: writingField) else writingField,
+      if (controller.moodTrayOpen) ...[
+        const SizedBox(height: 10),
+        _MoodTray(controller: controller),
+      ],
+      const SizedBox(height: 12),
+      if (ventOn) ...[
+        Text(
+          'Release keeps only a pulse — the words are never stored or synced.',
+          key: const ValueKey('capture-vent-note'),
+          style: theme.textTheme.labelSmall?.copyWith(color: DriftColors.warm),
+        ),
+        const SizedBox(height: 8),
+      ],
+      _CaptureToolbar(
+        controller: controller,
+        canSubmit: canSubmit,
+        actionLabel: actionLabel,
+      ),
+      if (controller.confirmation != null) ...[
+        const SizedBox(height: 12),
+        Container(
+          key: const ValueKey('capture-confirmation'),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: DriftColors.accent.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: DriftColors.accent.withValues(alpha: 0.3),
+            ),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.check_circle_outline,
+                size: 16,
+                color: DriftColors.accent,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  controller.confirmation!,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: DriftColors.accent,
+                  ),
+                ),
               ),
             ],
           ),
-        );
-      },
+        ),
+      ],
+      if (controller.error != null) ...[
+        const SizedBox(height: 10),
+        Text(
+          controller.error!,
+          key: const ValueKey('capture-error'),
+          style: theme.textTheme.bodySmall?.copyWith(color: DriftColors.danger),
+        ),
+      ],
+      const SizedBox(height: 10),
+      Text(
+        'Saved only on this device. Inference runs locally; nothing is sent '
+        'anywhere.',
+        style: theme.textTheme.labelSmall,
+      ),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: children,
+    );
+  }
+}
+
+class _MoodTray extends StatelessWidget {
+  const _MoodTray({required this.controller});
+
+  final CaptureController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const ValueKey('mood-tray'),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      decoration: BoxDecoration(
+        color: DriftColors.surfaceRaised.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: DriftColors.outline.withValues(alpha: 0.8)),
+      ),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          ChoiceChip(
+            key: const ValueKey('mood-auto'),
+            label: const Text('Auto'),
+            selected: controller.mood == null,
+            onSelected: controller.submitting
+                ? null
+                : (_) => controller.selectMood(null),
+            visualDensity: VisualDensity.compact,
+          ),
+          for (final emotion in RawEmotion.values)
+            ChoiceChip(
+              key: ValueKey('mood-${emotion.wire}'),
+              label: Text(emotion.label),
+              selected: controller.mood == emotion,
+              onSelected: controller.submitting
+                  ? null
+                  : (_) => controller.selectMood(
+                      controller.mood == emotion ? null : emotion,
+                    ),
+              visualDensity: VisualDensity.compact,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CaptureToolbar extends StatelessWidget {
+  const _CaptureToolbar({
+    required this.controller,
+    required this.canSubmit,
+    required this.actionLabel,
+  });
+
+  final CaptureController controller;
+  final bool canSubmit;
+  final String actionLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ventOn = controller.ventEnabled;
+    return Wrap(
+      spacing: 6,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        ActionChip(
+          key: const ValueKey('capture-mood'),
+          avatar: Icon(
+            controller.mood == null
+                ? Icons.auto_awesome_outlined
+                : Icons.mood_outlined,
+            size: 15,
+            color: controller.mood == null
+                ? DriftColors.textSecondary
+                : DriftColors.accent,
+          ),
+          label: Text(controller.moodLabel),
+          onPressed: controller.submitting ? null : controller.toggleMoodTray,
+          visualDensity: VisualDensity.compact,
+        ),
+        FilterChip(
+          key: const ValueKey('capture-vent'),
+          avatar: Icon(
+            Icons.air,
+            size: 15,
+            color: ventOn ? DriftColors.warm : DriftColors.textSecondary,
+          ),
+          label: const Text('Vent'),
+          selected: ventOn,
+          showCheckmark: false,
+          onSelected: controller.submitting ? null : controller.setVentEnabled,
+          selectedColor: DriftColors.warm.withValues(alpha: 0.18),
+          side: BorderSide(
+            color: ventOn
+                ? DriftColors.warm.withValues(alpha: 0.6)
+                : DriftColors.outline,
+          ),
+          visualDensity: VisualDensity.compact,
+        ),
+        Tooltip(
+          message: 'Park — coming next',
+          child: ActionChip(
+            key: const ValueKey('capture-park'),
+            avatar: const Icon(
+              Icons.snooze_outlined,
+              size: 15,
+              color: DriftColors.textMuted,
+            ),
+            label: const Text('Park'),
+            onPressed: null,
+            visualDensity: VisualDensity.compact,
+          ),
+        ),
+        FilledButton.icon(
+          key: const ValueKey('capture-submit'),
+          onPressed: canSubmit ? controller.submit : null,
+          icon: controller.submitting
+              ? const SizedBox(
+                  width: 15,
+                  height: 15,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Icon(ventOn ? Icons.air : Icons.arrow_upward, size: 17),
+          label: Text(
+            actionLabel,
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: canSubmit ? const Color(0xFF07110E) : null,
+            ),
+          ),
+          style: FilledButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            backgroundColor: ventOn ? DriftColors.warm : null,
+            foregroundColor: ventOn ? const Color(0xFF1B1505) : null,
+          ),
+        ),
+      ],
     );
   }
 }

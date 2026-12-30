@@ -1,4 +1,5 @@
 import 'package:driftline/domain/edge.dart';
+import 'package:driftline/domain/emotion.dart';
 import 'package:driftline/domain/thought.dart';
 import 'package:driftline/domain/vent.dart';
 import 'package:driftline/inference/deterministic_embeddings.dart';
@@ -158,11 +159,11 @@ void main() {
     expect(pulls.toThoughtId, thoughts[3].id);
   });
 
-  test('deterministic TF-IDF embeddings are local and round-trip', () {
+  test('deterministic TF-IDF embeddings are local and round-trip', () async {
     final adapter = DeterministicEmbeddingsAdapter();
-    final first = adapter.embed('Quiet morning walk by the ocean.');
-    final second = adapter.embed('Quiet morning walk by the ocean.');
-    final other = adapter.embed('Database migration rollback plan.');
+    final first = await adapter.embed('Quiet morning walk by the ocean.');
+    final second = await adapter.embed('Quiet morning walk by the ocean.');
+    final other = await adapter.embed('Database migration rollback plan.');
     expect(first.length, DeterministicEmbeddingsAdapter.hashedDimensions);
     expect(first, second);
     expect(first, isNot(other));
@@ -202,6 +203,8 @@ void main() {
     expect(first.state, ThoughtState.tension);
     expect(first.stateOrigin, StateOrigin.inferred);
     expect(first.temperature, 2);
+    expect(first.emotion, RawEmotion.drained);
+    expect(first.emotionOrigin, EmotionOrigin.user);
     expect(first.contentHash, isNotNull);
 
     final defaultThought = await env.inference.captureThought(
@@ -210,6 +213,7 @@ void main() {
     expect(defaultThought.state, ThoughtState.spark);
     expect(defaultThought.stateConfidence, lessThanOrEqualTo(0.4));
     expect(defaultThought.temperature, isNull);
+    expect(defaultThought.emotionOrigin, EmotionOrigin.inferred);
 
     final edges = await env.edges.listEdges();
     expect(edges, isNotEmpty);
@@ -223,40 +227,44 @@ void main() {
   });
 
   test(
-    'inference service stores burn pulse only and seals hidden text',
+    'inference service releases a pulse only and never stores vent text',
     () async {
       final env = TestEnv();
       addTearDown(env.close);
-      const burnSecret = 'burned secret phrase about the lighthouse';
-      final burned = await env.inference.captureThought(
-        content: burnSecret,
-        ventMode: VentMode.burn,
+      const firstSecret = 'released secret phrase about the lighthouse';
+      final released = await env.inference.captureThought(
+        content: firstSecret,
+        ventMode: VentMode.vent,
         emotion: 'anxious',
       );
-      expect(burned.content, isNull);
-      expect(burned.contentHash, isNull);
-      expect(burned.ventMode, VentMode.burn);
-      expect(burned.pulse, isNotNull);
-      expect(burned.pulse!.emotion, 'anxious');
-      expect(burned.pulse!.intensityBoost, inInclusiveRange(0.2, 0.95));
-      expect(burned.displayContent, contains('Burned vent'));
-      expect(await dumpDatabase(env.db), isNot(contains(burnSecret)));
+      expect(released.content, isNull);
+      expect(released.contentHash, isNull);
+      expect(released.ventMode, VentMode.vent);
+      expect(released.pulse, isNotNull);
+      expect(released.pulse!.emotion, 'anxious');
+      expect(released.pulse!.intensityBoost, inInclusiveRange(0.2, 0.95));
+      expect(released.displayContent, contains('Released vent'));
+      expect(released.displayContent, contains('Anxious'));
+      expect(await dumpDatabase(env.db), isNot(contains(firstSecret)));
       expect(await dumpDatabase(env.db), isNot(contains('lighthouse')));
 
-      const sealSecret = 'sealed secret phrase about the quiet kitchen';
-      final sealed = await env.inference.captureThought(
-        content: sealSecret,
-        ventMode: VentMode.seal,
+      const secondSecret = 'released secret phrase about the quiet kitchen';
+      final auto = await env.inference.captureThought(
+        content: secondSecret,
+        ventMode: VentMode.vent,
       );
-      expect(sealed.content, isNull);
-      expect(sealed.contentHash, isNull);
-      expect(sealed.ventMode, VentMode.seal);
-      expect(sealed.pulse, isNotNull);
-      final normalThought = await env.thoughts.getThought(sealed.id);
+      expect(auto.content, isNull);
+      expect(auto.contentHash, isNull);
+      expect(auto.ventMode, VentMode.vent);
+      expect(auto.pulse, isNotNull);
+      expect(auto.emotionOrigin, EmotionOrigin.inferred);
+      expect(auto.pulse!.emotion, auto.emotion.wire);
+      final normalThought = await env.thoughts.getThought(auto.id);
       expect(normalThought.content, isNull);
       final normalDump = await dumpDatabase(env.db);
-      expect(normalDump, contains(sealSecret));
-      expect(normalDump, isNot(contains(burnSecret)));
+      expect(normalDump, isNot(contains(secondSecret)));
+      expect(normalDump, isNot(contains(firstSecret)));
+      expect(await env.db.select(env.db.sealedVentTexts).get(), isEmpty);
       final thoughtsRows = await env.db
           .customSelect('SELECT content, content_hash FROM thoughts')
           .get();

@@ -7,11 +7,14 @@ import '../data/repositories/fixture_loader.dart';
 import '../data/repositories/lens_repository.dart';
 import '../data/repositories/thought_repository.dart';
 import '../domain/edge.dart';
+import '../domain/emotion.dart';
 import '../domain/lens_models.dart';
 import '../domain/thought.dart';
 import '../domain/vent.dart';
 import '../features/nudges/nudge_policy.dart';
+import '../inference/embeddings_adapter.dart';
 import '../inference/inference_service.dart';
+import '../inference/onnx_embeddings_adapter.dart';
 import '../lenses/gravity_lens.dart';
 import '../lenses/headspace_lens.dart';
 import '../lenses/temperature_lens.dart';
@@ -23,13 +26,18 @@ const String nudgesOptInSettingKey = 'nudges_opt_in';
 
 /// Owns repositories, local inference, lens projections and app preferences.
 class DriftlineController extends ChangeNotifier {
-  factory DriftlineController({required AppDatabase db, required Clock clock}) {
+  factory DriftlineController({
+    required AppDatabase db,
+    required Clock clock,
+    Future<EmbeddingsAdapter> Function()? engineLoader,
+  }) {
     final thoughts = ThoughtRepository(db, clock);
     final edges = EdgeRepository(db, clock);
     final inference = InferenceService(
       thoughts: thoughts,
       edges: edges,
       clock: clock,
+      engineLoader: engineLoader ?? loadOnnxOrFallbackAdapter,
     );
     return DriftlineController._(
       db: db,
@@ -86,6 +94,7 @@ class DriftlineController extends ChangeNotifier {
   TrajectoryLens? trajectory;
   TemperatureLens? temperature;
   HeadspaceLens? headspace;
+  Map<String, String> clusterLabels = const {};
 
   bool nudgesOptIn = false;
   String? nudgeMessage;
@@ -104,12 +113,14 @@ class DriftlineController extends ChangeNotifier {
       final stored = await thoughts.getSetting(nudgesOptInSettingKey);
       nudgesOptIn = stored == 'true';
       nudgePolicy.setOptIn(nudgesOptIn);
+      await inference.initializeEngine();
       if (autoSeed) {
         final result = await fixtureLoader.seedIfEmptyFromAsset(
           now: clock.now(),
         );
         fixtureSeeded = result.seeded;
       }
+      await inference.refreshStaleEmbeddings(now: clock.now());
       await _reload();
       _initialized = true;
     } catch (_) {
@@ -129,24 +140,45 @@ class DriftlineController extends ChangeNotifier {
     final now = clock.now();
     allThoughts = await thoughts.listThoughts();
     allEdges = await edges.listEdges();
-    gravity = buildGravity(allThoughts, now: now, days: windowDays);
+    clusterLabels = await thoughts.clusterLabelOverrides();
+    Map<String, List<double>>? embeddings;
+    if (inference.usesDenseEmbeddings) {
+      final loaded = await thoughts.embeddingVectors(
+        modelName: inference.modelName,
+        embeddingVersion: inference.embeddingVersion,
+      );
+      if (loaded.isNotEmpty) embeddings = loaded;
+    }
+    gravity = buildGravity(
+      allThoughts,
+      now: now,
+      days: windowDays,
+      embeddings: embeddings,
+      clusterLabels: clusterLabels,
+    );
     trajectory = buildTrajectory(
       allThoughts,
       allEdges,
       now: now,
       days: windowDays,
+      embeddings: embeddings,
+      clusterLabels: clusterLabels,
     );
     temperature = buildTemperature(
       allThoughts,
       allEdges,
       now: now,
       days: windowDays,
+      embeddings: embeddings,
+      clusterLabels: clusterLabels,
     );
     headspace = buildHeadspace(
       allThoughts,
       allEdges,
       now: now,
       days: windowDays,
+      embeddings: embeddings,
+      clusterLabels: clusterLabels,
     );
     final prompt = nudgePolicy.maybePrompt(
       thoughtCount: gravity!.totalThoughts,
@@ -176,6 +208,21 @@ class DriftlineController extends ChangeNotifier {
 
   Future<void> overrideState(String thoughtId, ThoughtState state) async {
     await thoughts.updateThoughtState(thoughtId, state);
+    await refresh();
+  }
+
+  Future<void> overrideEmotion(String thoughtId, RawEmotion emotion) async {
+    await thoughts.updateThoughtEmotion(thoughtId, emotion, now: clock.now());
+    await refresh();
+  }
+
+  Future<void> renameCluster(String clusterId, String label) async {
+    await thoughts.setClusterLabel(clusterId, label, now: clock.now());
+    await refresh();
+  }
+
+  Future<void> clearClusterLabel(String clusterId) async {
+    await thoughts.clearClusterLabel(clusterId);
     await refresh();
   }
 

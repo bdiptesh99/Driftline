@@ -168,6 +168,23 @@ double roundTo(double value, int digits) {
   return (value * factor).round() / factor;
 }
 
+/// Cosine similarity between two dense vectors, clamped to [-1, 1].
+double cosineSimilarity(List<double> first, List<double> second) {
+  if (first.isEmpty || second.isEmpty) return 0.0;
+  final length = first.length < second.length ? first.length : second.length;
+  var dot = 0.0;
+  var firstSq = 0.0;
+  var secondSq = 0.0;
+  for (var i = 0; i < length; i++) {
+    dot += first[i] * second[i];
+    firstSq += first[i] * first[i];
+    secondSq += second[i] * second[i];
+  }
+  if (firstSq <= 0.0 || secondSq <= 0.0) return 0.0;
+  final value = dot / math.sqrt(firstSq * secondSq);
+  return roundTo(math.max(-1.0, math.min(1.0, value)), 6);
+}
+
 String _stem(String token) {
   if (noStem.contains(token)) return token;
   if (token.length > 4 && token.endsWith('ies')) {

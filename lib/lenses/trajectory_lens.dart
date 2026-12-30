@@ -12,6 +12,8 @@ TrajectoryLens buildTrajectory(
   List<Edge> edges, {
   required DateTime now,
   int days = defaultWindowDays,
+  Map<String, List<double>>? embeddings,
+  Map<String, String>? clusterLabels,
 }) {
   final bounds = windowBounds(now, days);
   final windowThoughts = thoughtsInWindow(thoughts, bounds.start, bounds.end);
@@ -19,6 +21,8 @@ TrajectoryLens buildTrajectory(
     windowThoughts,
     now: bounds.end,
     windowDays: days,
+    embeddings: embeddings,
+    labelOverrides: clusterLabels,
   );
   final lookup = clusterLookup(clustering);
   final thoughtById = {
@@ -107,6 +111,15 @@ TrajectoryLens buildTrajectory(
         threadId: decision.threadId,
         label: 'Crystallizing into a decision',
       ),
+    for (final thought in windowThoughts)
+      if (thought.isVent)
+        TrajectoryEvent(
+          type: 'pulse',
+          day: thoughtDays[thought.id]!,
+          thoughtId: thought.id,
+          threadId: threadIdFor(thought.id),
+          label: 'Released pulse',
+        ),
   ];
   for (final edge in activeEdges) {
     final fromThread = threadIdFor(edge.fromThoughtId);
@@ -162,6 +175,11 @@ TrajectoryThread _buildThread(
         state: thought.state,
         stateOrigin: thought.stateOrigin,
         temperature: thought.temperature,
+        isVent: thought.isVent,
+        ventEmotion: thought.isVent
+            ? (thought.pulse?.emotion ?? thought.emotion.wire)
+            : null,
+        ventBoost: thought.isVent ? thought.pulse?.intensityBoost : null,
       ),
     );
   }

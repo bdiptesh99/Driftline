@@ -3,11 +3,13 @@ import 'dart:convert';
 import '../core/formatting.dart';
 import '../core/ids.dart';
 import '../domain/edge.dart';
+import '../domain/emotion.dart';
 import '../domain/thought.dart';
 import '../domain/vent.dart';
 
-const int bundleSchemaVersion = 1;
-const String bundleGenerator = 'driftline-flutter-phase1';
+const int bundleSchemaVersion = 2;
+const int minSupportedBundleSchemaVersion = 1;
+const String bundleGenerator = 'driftline-flutter-phase1.5';
 const String defaultInferenceVersion = 'v0-rules-1';
 
 class BundleFormatException implements Exception {
@@ -43,6 +45,9 @@ class BundleThought {
     required this.source,
     required this.temperature,
     required this.ventMode,
+    this.emotion = RawEmotion.neutral,
+    this.emotionOrigin = EmotionOrigin.inferred,
+    this.emotionConfidence,
   });
 
   final String id;
@@ -54,8 +59,24 @@ class BundleThought {
   final ThoughtSource source;
   final int? temperature;
   final VentMode ventMode;
+  final RawEmotion emotion;
+  final EmotionOrigin emotionOrigin;
+  final double? emotionConfidence;
 
   bool get isVent => ventMode != VentMode.none;
+}
+
+/// Explicit synced user emotion override (`emotion_origin = user_override`).
+class BundleEmotionOverride {
+  const BundleEmotionOverride({
+    required this.thoughtId,
+    required this.emotion,
+    required this.updatedAt,
+  });
+
+  final String thoughtId;
+  final RawEmotion emotion;
+  final DateTime updatedAt;
 }
 
 class BundlePulse {
@@ -98,23 +119,25 @@ class DecodedBundle {
     required this.warnings,
     required this.footerThoughtCount,
     required this.footerEdgeCount,
+    this.userEmotions = const [],
   });
 
   final BundleHeader header;
   final List<BundleThought> thoughts;
   final List<BundlePulse> pulses;
   final List<BundleStateOverride> userStates;
+  final List<BundleEmotionOverride> userEmotions;
   final List<Edge> edges;
   final List<String> warnings;
   final int? footerThoughtCount;
   final int? footerEdgeCount;
 }
 
-/// Encodes and validates the Phase 1 JSONL sync bundle.
+/// Encodes and validates the JSONL sync bundle (schema v2, v1-compatible).
 ///
 /// Privacy rules live here:
-/// - Burned and sealed thoughts never include `content` or `content_hash`.
-/// - Sealed hidden text is never a bundle line.
+/// - Released vents never include `content` or `content_hash`.
+/// - Legacy sealed hidden text is never a bundle line.
 /// - Derived rows (embeddings, lenses, inferred states) are recomputed locally.
 class JsonlBundleCodec {
   const JsonlBundleCodec();
@@ -164,6 +187,9 @@ class JsonlBundleCodec {
         'source': thought.source.wire,
         'temperature': thought.temperature,
         'vent_mode': thought.ventMode.wire,
+        'emotion': thought.emotion.wire,
+        'emotion_origin': thought.emotionOrigin.wire,
+        'emotion_confidence': thought.emotionConfidence,
       });
       lines.add(jsonEncode(line));
 
@@ -174,8 +200,20 @@ class JsonlBundleCodec {
             'type': 'vent_pulse',
             'thought_id': thought.id,
             'pulse_at': formatUtcIso(pulse.pulseAt),
-            'emotion': pulse.emotion,
+            'emotion': RawEmotion.parse(pulse.emotion).wire,
             'intensity_boost': pulse.intensityBoost,
+          }),
+        );
+      }
+      if (thought.emotionOrigin == EmotionOrigin.user) {
+        lines.add(
+          jsonEncode({
+            'type': 'thought_emotion',
+            'thought_id': thought.id,
+            'emotion': thought.emotion.wire,
+            'emotion_origin': EmotionOrigin.user.wire,
+            'emotion_confidence': null,
+            'updated_at': formatUtcIso(thought.updatedAt),
           }),
         );
       }
@@ -287,6 +325,7 @@ class JsonlBundleCodec {
     final thoughts = <BundleThought>[];
     final pulses = <BundlePulse>[];
     final userStates = <BundleStateOverride>[];
+    final userEmotions = <BundleEmotionOverride>[];
     final edges = <Edge>[];
 
     for (var index = 1; index < bodyEnd; index++) {
@@ -301,6 +340,13 @@ class JsonlBundleCodec {
         case 'thought_state':
           final stateLine = _decodeState(map, entry.lineNumber, warnings);
           if (stateLine != null) userStates.add(stateLine);
+        case 'thought_emotion':
+          final emotionLine = _decodeEmotionOverride(
+            map,
+            entry.lineNumber,
+            warnings,
+          );
+          if (emotionLine != null) userEmotions.add(emotionLine);
         case 'edge':
           edges.add(_decodeEdge(map, entry.lineNumber));
         case 'bundle_header':
@@ -315,6 +361,25 @@ class JsonlBundleCodec {
           throw BundleFormatException(
             'Unknown line type "$type" at line ${entry.lineNumber}.',
           );
+      }
+    }
+
+    // Legacy v1 (or hand-authored v2) bundles may only mark the user emotion
+    // on the thought line. Surface those as overrides so merges into existing
+    // thoughts apply them with the same newer-wins protection as v2 lines.
+    final explicitEmotionIds = {
+      for (final override in userEmotions) override.thoughtId,
+    };
+    for (final thought in thoughts) {
+      if (thought.emotionOrigin == EmotionOrigin.user &&
+          !explicitEmotionIds.contains(thought.id)) {
+        userEmotions.add(
+          BundleEmotionOverride(
+            thoughtId: thought.id,
+            emotion: thought.emotion,
+            updatedAt: thought.updatedAt,
+          ),
+        );
       }
     }
 
@@ -338,6 +403,7 @@ class JsonlBundleCodec {
       thoughts: thoughts,
       pulses: pulses,
       userStates: userStates,
+      userEmotions: userEmotions,
       edges: edges,
       warnings: warnings,
       footerThoughtCount: footerThoughtCount is int ? footerThoughtCount : null,
@@ -352,10 +418,12 @@ class JsonlBundleCodec {
 
   BundleHeader _decodeHeader(Map<String, Object?> map) {
     final version = map['schema_version'];
-    if (version != bundleSchemaVersion) {
+    if (version is! int ||
+        version < minSupportedBundleSchemaVersion ||
+        version > bundleSchemaVersion) {
       throw BundleFormatException(
         'Unsupported bundle schema_version: $version '
-        '(expected $bundleSchemaVersion).',
+        '(expected $minSupportedBundleSchemaVersion..$bundleSchemaVersion).',
       );
     }
     final exportedAt = tryParseUtc(map['exported_at']);
@@ -365,7 +433,7 @@ class JsonlBundleCodec {
       );
     }
     return BundleHeader(
-      schemaVersion: bundleSchemaVersion,
+      schemaVersion: version,
       exportedAt: exportedAt,
       inferenceVersion: _stringOr(
         map['inference_version'],
@@ -382,14 +450,13 @@ class JsonlBundleCodec {
   ) {
     final id = _requireString(map, 'id', lineNumber);
     final ventWire = _stringOr(map['vent_mode'], 'none');
-    final VentMode ventMode;
-    try {
-      ventMode = VentMode.fromWire(ventWire);
-    } catch (_) {
+    const validVentModes = {'none', 'vent', 'burn', 'seal'};
+    if (!validVentModes.contains(ventWire)) {
       throw BundleFormatException(
         'Line $lineNumber has an invalid vent_mode "$ventWire".',
       );
     }
+    final ventMode = VentMode.fromWire(ventWire);
     String? content;
     String? hash;
     if (ventMode == VentMode.none) {
@@ -445,6 +512,51 @@ class JsonlBundleCodec {
       );
     }
 
+    // Schema v2 carries explicit emotion fields. Schema v1 (and any line
+    // without `emotion`) maps legacy temperature 1..5 to the unified emotion
+    // vocabulary, treating a numeric rating as a user override.
+    final RawEmotion emotion;
+    final EmotionOrigin emotionOrigin;
+    double? emotionConfidence;
+    if (map.containsKey('emotion') && map['emotion'] != null) {
+      final emotionRaw = map['emotion'];
+      final parsed = emotionRaw is String
+          ? RawEmotion.tryParse(emotionRaw)
+          : null;
+      if (parsed == null) {
+        throw BundleFormatException(
+          'Thought line $lineNumber has an invalid emotion "$emotionRaw".',
+        );
+      }
+      emotion = parsed;
+      final originRaw = map['emotion_origin'];
+      if (originRaw == null) {
+        emotionOrigin = EmotionOrigin.inferred;
+      } else if (originRaw == 'inferred') {
+        emotionOrigin = EmotionOrigin.inferred;
+      } else if (originRaw == 'user_override' || originRaw == 'user') {
+        emotionOrigin = EmotionOrigin.user;
+      } else {
+        throw BundleFormatException(
+          'Thought line $lineNumber has an invalid emotion_origin "$originRaw".',
+        );
+      }
+      final confidenceRaw = map['emotion_confidence'];
+      if (confidenceRaw != null) {
+        if (confidenceRaw is! num || confidenceRaw < 0 || confidenceRaw > 1) {
+          throw BundleFormatException(
+            'Thought line $lineNumber has an invalid emotion_confidence.',
+          );
+        }
+        emotionConfidence = confidenceRaw.toDouble();
+      }
+    } else {
+      emotion = legacyTemperatureToEmotion(temperature);
+      emotionOrigin = temperature != null
+          ? EmotionOrigin.user
+          : EmotionOrigin.inferred;
+    }
+
     return BundleThought(
       id: id,
       content: content,
@@ -455,13 +567,24 @@ class JsonlBundleCodec {
       source: ThoughtSource.fromWire(sourceWire),
       temperature: temperature,
       ventMode: ventMode,
+      emotion: emotion,
+      emotionOrigin: emotionOrigin,
+      emotionConfidence: emotionOrigin == EmotionOrigin.user
+          ? null
+          : emotionConfidence,
     );
   }
 
   BundlePulse _decodePulse(Map<String, Object?> map, int lineNumber) {
     final thoughtId = _requireString(map, 'thought_id', lineNumber);
     final pulseAt = _requireDate(map, 'pulse_at', lineNumber);
-    final emotion = _requireString(map, 'emotion', lineNumber);
+    final emotionRaw = _requireString(map, 'emotion', lineNumber);
+    final emotion = RawEmotion.tryParse(emotionRaw);
+    if (emotion == null) {
+      throw BundleFormatException(
+        'vent_pulse line $lineNumber has an invalid emotion "$emotionRaw".',
+      );
+    }
     final boostRaw = map['intensity_boost'];
     if (boostRaw is! num || boostRaw < 0 || boostRaw > 1) {
       throw BundleFormatException(
@@ -471,8 +594,40 @@ class JsonlBundleCodec {
     return BundlePulse(
       thoughtId: thoughtId,
       pulseAt: pulseAt,
-      emotion: emotion,
+      emotion: emotion.wire,
       intensityBoost: boostRaw.toDouble(),
+    );
+  }
+
+  BundleEmotionOverride? _decodeEmotionOverride(
+    Map<String, Object?> map,
+    int lineNumber,
+    List<String> warnings,
+  ) {
+    final thoughtId = _requireString(map, 'thought_id', lineNumber);
+    final origin = _stringOr(
+      map['emotion_origin'],
+      EmotionOrigin.inferred.wire,
+    );
+    if (origin != EmotionOrigin.user.wire && origin != 'user') {
+      warnings.add(
+        'Ignored inferred thought_emotion at line $lineNumber '
+        '(only user overrides are imported).',
+      );
+      return null;
+    }
+    final emotionRaw = _requireString(map, 'emotion', lineNumber);
+    final emotion = RawEmotion.tryParse(emotionRaw);
+    if (emotion == null) {
+      throw BundleFormatException(
+        'thought_emotion line $lineNumber has an invalid emotion "$emotionRaw".',
+      );
+    }
+    final updatedAt = _requireDate(map, 'updated_at', lineNumber);
+    return BundleEmotionOverride(
+      thoughtId: thoughtId,
+      emotion: emotion,
+      updatedAt: updatedAt,
     );
   }
 

@@ -1,8 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:driftline/core/ids.dart';
 import 'package:driftline/data/repositories/fixture_loader.dart';
 import 'package:driftline/domain/edge.dart';
+import 'package:driftline/domain/emotion.dart';
 import 'package:driftline/domain/thought.dart';
 import 'package:driftline/domain/vent.dart';
 import 'package:driftline/inference/edge_rules.dart';
@@ -37,19 +39,30 @@ void main() {
     final raw = File('assets/fixtures/phase1_bundle_sample.jsonl')
         .readAsStringSync();
     final bundle = codec.decode(raw);
-    expect(bundle.header.schemaVersion, 1);
-    expect(bundle.header.generator, 'driftline-flutter-phase1');
+    expect(bundle.header.schemaVersion, 2);
+    expect(bundle.header.generator, 'driftline-flutter-phase1.5');
     expect(bundle.thoughts, hasLength(3));
     expect(bundle.pulses, hasLength(1));
     expect(bundle.userStates, hasLength(1));
+    expect(bundle.userEmotions, hasLength(1));
     expect(bundle.edges, hasLength(1));
     expect(bundle.warnings, isEmpty);
     expect(bundle.footerThoughtCount, 3);
     expect(bundle.footerEdgeCount, 1);
-    final burn = bundle.thoughts.firstWhere((t) => t.ventMode == VentMode.burn);
-    expect(burn.content, isNull);
-    expect(burn.contentHash, isNull);
+    final vent = bundle.thoughts.firstWhere((t) => t.ventMode == VentMode.vent);
+    expect(vent.content, isNull);
+    expect(vent.contentHash, isNull);
+    expect(vent.emotion, RawEmotion.drained);
+    expect(vent.emotionOrigin, EmotionOrigin.inferred);
+    expect(vent.emotionConfidence, closeTo(0.62, 1e-6));
+    final explicit = bundle.thoughts.firstWhere(
+      (t) => t.id == '11111111-1111-4111-8111-111111111111',
+    );
+    expect(explicit.emotion, RawEmotion.calm);
+    expect(explicit.emotionOrigin, EmotionOrigin.user);
+    expect(bundle.pulses.single.emotion, 'drained');
     expect(bundle.userStates.single.state, ThoughtState.anchor);
+    expect(bundle.userEmotions.single.emotion, RawEmotion.calm);
   });
 
   test('export round-trips fixture, vents, user state and decisions', () async {
@@ -61,15 +74,17 @@ void main() {
     const sealSecret = 'Sealed vent secret phrase quartz.';
     final burned = await source.inference.captureThought(
       content: burnSecret,
-      ventMode: VentMode.burn,
+      ventMode: VentMode.vent,
       emotion: 'foggy',
     );
     final sealed = await source.inference.captureThought(
       content: sealSecret,
-      ventMode: VentMode.seal,
+      ventMode: VentMode.vent,
     );
-    expect(burned.ventMode, VentMode.burn);
-    expect(sealed.ventMode, VentMode.seal);
+    expect(burned.ventMode, VentMode.vent);
+    expect(sealed.ventMode, VentMode.vent);
+    expect(burned.emotion, RawEmotion.drained);
+    expect(burned.emotionOrigin, EmotionOrigin.user);
 
     final fixtureThoughts = (await source.thoughts.listThoughts()).where(
       (t) => t.ventMode == VentMode.none,
@@ -107,10 +122,9 @@ void main() {
     expect(lines.last['type'], 'bundle_footer');
     expect(lines.last['thought_count'], 21);
     expect(lines.last['edge_count'], 11);
+    expect(lines.first['schema_version'], 2);
     final ventLines = lines.where(
-      (line) =>
-          line['type'] == 'thought' &&
-          (line['vent_mode'] == 'burn' || line['vent_mode'] == 'seal'),
+      (line) => line['type'] == 'thought' && line['vent_mode'] == 'vent',
     );
     expect(ventLines, hasLength(2));
     for (final line in ventLines) {
@@ -121,13 +135,26 @@ void main() {
     expect(stateLines, hasLength(1));
     expect(stateLines.single['thought_id'], userStateThought.id);
     expect(stateLines.single['state_origin'], 'user');
+    final emotionLines = lines
+        .where((l) => l['type'] == 'thought_emotion')
+        .toList();
+    expect(emotionLines, hasLength(6));
+    expect(
+      emotionLines.any(
+        (l) => l['thought_id'] == burned.id && l['emotion'] == 'drained',
+      ),
+      isTrue,
+    );
     final pulseLines = lines.where((l) => l['type'] == 'vent_pulse').toList();
     expect(pulseLines, hasLength(2));
-    expect(pulseLines.map((l) => l['emotion']), contains('foggy'));
+    // Burned vent has an explicit foggy->drained override; sealed vent is
+    // inferred from cue-free text and stays neutral.
+    expect(pulseLines.map((l) => l['emotion']).toSet(), {'drained', 'neutral'});
     final allowedTypes = {
       'bundle_header',
       'thought',
       'vent_pulse',
+      'thought_emotion',
       'thought_state',
       'edge',
       'bundle_footer',
@@ -152,10 +179,13 @@ void main() {
     expect(targetThoughts, hasLength(21));
     final restoredBurned = targetThoughts.firstWhere((t) => t.id == burned.id);
     expect(restoredBurned.content, isNull);
-    expect(restoredBurned.pulse!.emotion, 'foggy');
+    expect(restoredBurned.pulse!.emotion, 'drained');
+    expect(restoredBurned.emotion, RawEmotion.drained);
+    expect(restoredBurned.emotionOrigin, EmotionOrigin.user);
     final restoredSealed = targetThoughts.firstWhere((t) => t.id == sealed.id);
     expect(restoredSealed.content, isNull);
     expect(restoredSealed.pulse, isNotNull);
+    expect(restoredSealed.emotionOrigin, EmotionOrigin.inferred);
     final targetDump = await dumpDatabase(target.db);
     expect(targetDump, isNot(contains(burnSecret)));
     expect(targetDump, isNot(contains(sealSecret)));
@@ -676,11 +706,172 @@ void main() {
       final restored = await target.thoughts.getThought(
         bundle.thoughts.single.id,
       );
-      expect(restored.ventMode, VentMode.burn);
+      expect(restored.ventMode, VentMode.vent);
       expect(restored.content, isNull);
-      expect(restored.pulse!.emotion, 'heavy');
+      expect(restored.pulse!.emotion, 'drained');
+      expect(restored.emotion, RawEmotion.drained);
     },
   );
+
+  test(
+    'legacy schema v1 bundle maps temperature and burn/seal to unified',
+    () async {
+      const calmText = 'A calm legacy synthetic thought.';
+      const drainedText = 'A heavy legacy synthetic thought.';
+      final lines = [
+        {
+          'type': 'bundle_header',
+          'schema_version': 1,
+          'exported_at': '2026-12-29T12:00:00Z',
+          'inference_version': 'v0-rules-1',
+          'generator': 'driftline-flutter-phase1',
+        },
+        {
+          'type': 'thought',
+          'id': '11111111-1111-4111-8111-111111111111',
+          'content': calmText,
+          'content_hash': contentHash(calmText),
+          'created_at': '2026-12-28T12:00:00Z',
+          'updated_at': '2026-12-28T12:00:00Z',
+          'is_deleted': false,
+          'source': 'fixture',
+          'temperature': 4,
+          'vent_mode': 'none',
+        },
+        {
+          'type': 'thought',
+          'id': '22222222-2222-4222-8222-222222222222',
+          'created_at': '2026-12-28T13:00:00Z',
+          'updated_at': '2026-12-28T13:00:00Z',
+          'is_deleted': false,
+          'source': 'fixture',
+          'temperature': null,
+          'vent_mode': 'burn',
+        },
+        {
+          'type': 'thought',
+          'id': '33333333-3333-4333-8333-333333333333',
+          'created_at': '2026-12-28T14:00:00Z',
+          'updated_at': '2026-12-28T14:00:00Z',
+          'is_deleted': false,
+          'source': 'fixture',
+          'temperature': null,
+          'vent_mode': 'seal',
+        },
+        {
+          'type': 'thought',
+          'id': '44444444-4444-4444-8444-444444444444',
+          'content': drainedText,
+          'content_hash': contentHash(drainedText),
+          'created_at': '2026-12-28T15:00:00Z',
+          'updated_at': '2026-12-28T15:00:00Z',
+          'is_deleted': false,
+          'source': 'fixture',
+          'temperature': 2,
+          'vent_mode': 'none',
+        },
+        {'type': 'bundle_footer', 'thought_count': 4, 'edge_count': 0},
+      ];
+      final raw = '${lines.map(jsonEncode).join('\n')}\n';
+      final bundle = codec.decode(raw);
+      expect(bundle.header.schemaVersion, 1);
+      expect(bundle.warnings, isEmpty);
+      expect(bundle.thoughts, hasLength(4));
+
+      final calm = bundle.thoughts[0];
+      expect(calm.emotion, RawEmotion.calm);
+      expect(calm.emotionOrigin, EmotionOrigin.user);
+      expect(calm.ventMode, VentMode.none);
+      final burn = bundle.thoughts[1];
+      expect(burn.ventMode, VentMode.vent);
+      expect(burn.content, isNull);
+      expect(burn.emotion, RawEmotion.neutral);
+      expect(burn.emotionOrigin, EmotionOrigin.inferred);
+      final seal = bundle.thoughts[2];
+      expect(seal.ventMode, VentMode.vent);
+      expect(seal.content, isNull);
+      final drained = bundle.thoughts[3];
+      expect(drained.emotion, RawEmotion.drained);
+      expect(drained.emotionOrigin, EmotionOrigin.user);
+      expect(
+        bundle.userEmotions.map((override) => override.thoughtId).toSet(),
+        {calm.id, drained.id},
+      );
+
+      final target = TestEnv();
+      addTearDown(target.close);
+      final report = await mergeInto(target, bundle);
+      expect(report.insertedThoughts, 4);
+      expect(report.conflicts, 0);
+      final restoredBurn = await target.thoughts.getThought(burn.id);
+      expect(restoredBurn.ventMode, VentMode.vent);
+      expect(restoredBurn.content, isNull);
+      expect(restoredBurn.contentHash, isNull);
+      final restoredCalm = await target.thoughts.getThought(calm.id);
+      expect(restoredCalm.emotion, RawEmotion.calm);
+      expect(restoredCalm.emotionOrigin, EmotionOrigin.user);
+    },
+  );
+
+  test('newer user emotion override merges onto existing thought', () async {
+    final target = TestEnv();
+    addTearDown(target.close);
+    final inserted = await target.thoughts.insertRawThought(
+      content: 'Synthetic thought for emotion override sync.',
+      state: ThoughtState.spark,
+      stateConfidence: 0.35,
+      inferredTemperature: 3.0,
+      inferenceVersion: inferenceVersion,
+      emotion: RawEmotion.neutral,
+      createdAt: fixedNow.subtract(const Duration(days: 2)),
+      updatedAt: fixedNow.subtract(const Duration(days: 2)),
+    );
+    final newer = inserted.copyWith(
+      emotion: RawEmotion.calm,
+      emotionOrigin: EmotionOrigin.user,
+      updatedAt: fixedNow,
+    );
+    final report = await mergeInto(
+      target,
+      codec.decode(
+        codec.encode(thoughts: [newer], edges: const [], exportedAt: fixedNow),
+      ),
+    );
+    expect(report.conflicts, 0);
+    final after = await target.thoughts.getThought(inserted.id);
+    expect(after.emotion, RawEmotion.calm);
+    expect(after.emotionOrigin, EmotionOrigin.user);
+
+    final older = newer.copyWith(
+      emotion: RawEmotion.sad,
+      updatedAt: fixedNow.subtract(const Duration(days: 1)),
+    );
+    await mergeInto(
+      target,
+      codec.decode(
+        codec.encode(thoughts: [older], edges: const [], exportedAt: fixedNow),
+      ),
+    );
+    final kept = await target.thoughts.getThought(inserted.id);
+    expect(kept.emotion, RawEmotion.calm);
+    expect(kept.emotionOrigin, EmotionOrigin.user);
+
+    final newest = newer.copyWith(
+      emotion: RawEmotion.energized,
+      updatedAt: fixedNow.add(const Duration(hours: 1)),
+    );
+    final newestReport = await mergeInto(
+      target,
+      codec.decode(
+        codec.encode(thoughts: [newest], edges: const [], exportedAt: fixedNow),
+      ),
+    );
+    expect(newestReport.importedUserEmotions, 1);
+    final applied = await target.thoughts.getThought(inserted.id);
+    expect(applied.emotion, RawEmotion.energized);
+    expect(applied.emotionOrigin, EmotionOrigin.user);
+    expect(applied.updatedAt, newest.updatedAt);
+  });
 
   test('codec rejects malformed bundles', () {
     expect(() => codec.decode(''), throwsA(isA<BundleFormatException>()));
@@ -690,7 +881,7 @@ void main() {
     );
     expect(
       () => codec.decode(
-        '{"type":"bundle_header","schema_version":2,'
+        '{"type":"bundle_header","schema_version":3,'
         '"exported_at":"2026-12-29T12:00:00Z"}\n',
       ),
       throwsA(isA<BundleFormatException>()),

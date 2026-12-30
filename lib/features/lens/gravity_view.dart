@@ -74,6 +74,8 @@ class GravityView extends StatelessWidget {
     required this.focusedClusterId,
     required this.onFocusCluster,
     required this.onInspect,
+    this.onRenameCluster,
+    this.onResetClusterLabel,
   });
 
   final GravityLens lens;
@@ -81,6 +83,54 @@ class GravityView extends StatelessWidget {
   final String? focusedClusterId;
   final void Function(String clusterId) onFocusCluster;
   final void Function(String thoughtId) onInspect;
+  final Future<void> Function(String clusterId, String label)? onRenameCluster;
+  final Future<void> Function(String clusterId)? onResetClusterLabel;
+
+  Future<void> _renameCluster(
+    BuildContext context,
+    GravityCluster cluster,
+  ) async {
+    final controller = TextEditingController(text: cluster.label);
+    final result = await showDialog<String?>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Rename cluster'),
+        content: TextField(
+          key: const ValueKey('cluster-rename-field'),
+          controller: controller,
+          autofocus: true,
+          maxLength: 40,
+          decoration: const InputDecoration(hintText: 'Cluster name'),
+        ),
+        actions: [
+          if (cluster.isManualLabel && onResetClusterLabel != null)
+            TextButton(
+              key: const ValueKey('cluster-rename-reset'),
+              onPressed: () => Navigator.of(dialogContext).pop('__reset__'),
+              child: const Text('Use inferred'),
+            ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const ValueKey('cluster-rename-save'),
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(controller.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (result == null) return;
+    if (result == '__reset__') {
+      await onResetClusterLabel?.call(cluster.id);
+      return;
+    }
+    if (result.isEmpty) return;
+    await onRenameCluster?.call(cluster.id, result);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -209,10 +259,20 @@ class GravityView extends StatelessWidget {
                     Expanded(
                       child: Text(
                         focused.label,
+                        key: const ValueKey('gravity-focused-label'),
                         style: theme.textTheme.titleMedium,
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    if (onRenameCluster != null)
+                      IconButton(
+                        key: ValueKey('gravity-rename-${focused.id}'),
+                        tooltip: 'Rename cluster',
+                        onPressed: () => _renameCluster(context, focused!),
+                        icon: const Icon(Icons.edit_outlined, size: 15),
+                        color: DriftColors.textMuted,
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    const SizedBox(width: 4),
                     Flexible(
                       child: Text(
                         '${focused.size} thoughts · '

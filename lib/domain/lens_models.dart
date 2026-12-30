@@ -11,6 +11,7 @@ class GravityCluster {
     required this.recency,
     required this.brightness,
     required this.dominantState,
+    this.isManualLabel = false,
   });
 
   final String id;
@@ -21,6 +22,7 @@ class GravityCluster {
   final double recency;
   final double brightness;
   final ThoughtState dominantState;
+  final bool isManualLabel;
 }
 
 class GravityLens {
@@ -49,6 +51,9 @@ class TrajectoryPoint {
     required this.state,
     required this.stateOrigin,
     required this.temperature,
+    this.isVent = false,
+    this.ventEmotion,
+    this.ventBoost,
   });
 
   final String thoughtId;
@@ -57,6 +62,11 @@ class TrajectoryPoint {
   final ThoughtState state;
   final StateOrigin stateOrigin;
   final int? temperature;
+
+  /// Vent pulses render as subtle textless markers on the trajectory.
+  final bool isVent;
+  final String? ventEmotion;
+  final double? ventBoost;
 }
 
 class TrajectoryThread {

@@ -1,4 +1,5 @@
 import '../../domain/edge.dart';
+import '../../domain/emotion.dart';
 import '../../domain/thought.dart';
 import '../../domain/vent.dart';
 import '../../core/json.dart';
@@ -19,6 +20,11 @@ Thought thoughtFromRows({
     source: ThoughtSource.fromWire(row.source),
     temperature: row.temperature,
     ventMode: VentMode.fromWire(row.ventMode),
+    emotion:
+        RawEmotion.tryParse(row.emotion) ??
+        legacyTemperatureToEmotion(row.temperature),
+    emotionOrigin: EmotionOrigin.fromWire(row.emotionOrigin),
+    emotionConfidence: row.emotionConfidence,
     state: ThoughtState.fromWire(derived.state),
     stateOrigin: StateOrigin.fromWire(derived.stateOrigin),
     stateConfidence: derived.stateConfidence,

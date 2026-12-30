@@ -8,16 +8,29 @@ abstract class EmbeddingsAdapter {
   String get modelName;
   String get embeddingVersion;
 
+  /// Human-readable active engine reported in Settings (`ONNX` / `Fallback`).
+  String get engineLabel => 'Fallback';
+
+  /// Whether this adapter produces dense semantic vectors (ONNX).
+  bool get isDense => false;
+
+  /// Why the fallback engine is active, if applicable.
+  String? get fallbackReason => null;
+
   /// Embed a single piece of text into a local vector. No network calls.
-  List<double> embed(String text);
+  Future<List<double>> embed(String text);
 
   /// Embed a corpus, allowing corpus-aware deterministic adapters (TF-IDF).
   ///
   /// The default implementation delegates to [embed] for each document.
-  Map<String, List<double>> embedCorpus(Map<String, String> documents) {
-    return {
-      for (final entry in documents.entries) entry.key: embed(entry.value),
-    };
+  Future<Map<String, List<double>>> embedCorpus(
+    Map<String, String> documents,
+  ) async {
+    final result = <String, List<double>>{};
+    for (final entry in documents.entries) {
+      result[entry.key] = await embed(entry.value);
+    }
+    return result;
   }
 }
 

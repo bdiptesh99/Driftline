@@ -56,13 +56,23 @@ HeadspaceLens buildHeadspace(
   List<Edge> edges, {
   required DateTime now,
   int days = defaultWindowDays,
+  Map<String, List<double>>? embeddings,
+  Map<String, String>? clusterLabels,
 }) {
   final bounds = windowBounds(now, days);
-  final windowThoughts = thoughtsInWindow(thoughts, bounds.start, bounds.end);
+  // Vent pulses are textless emotional markers and never enter Headspace
+  // bubbles, clusters or bridges.
+  final windowThoughts = thoughtsInWindow(
+    thoughts,
+    bounds.start,
+    bounds.end,
+  ).where((thought) => !thought.isVent).toList();
   final clustering = clusterThoughts(
     windowThoughts,
     now: bounds.end,
     windowDays: days,
+    embeddings: embeddings,
+    labelOverrides: clusterLabels,
   );
   final recurring = clustering.clusters.take(maxHeadspaceClusters).toList();
   final lookup = clusterLookup(clustering);

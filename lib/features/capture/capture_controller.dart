@@ -1,9 +1,10 @@
 import 'package:flutter/widgets.dart';
 
 import '../../app/driftline_controller.dart';
+import '../../domain/emotion.dart';
 import '../../domain/vent.dart';
 
-/// Local draft state for the single zero-friction capture input.
+/// Local draft state for the open-canvas capture surface.
 class CaptureController extends ChangeNotifier {
   CaptureController({required this.app}) {
     textController.addListener(_onTextChanged);
@@ -12,42 +13,41 @@ class CaptureController extends ChangeNotifier {
   final DriftlineController app;
   final TextEditingController textController = TextEditingController();
 
-  int? temperature;
+  /// Null means `Mood: Auto` — emotion is inferred locally on submit.
+  RawEmotion? mood;
+  bool moodTrayOpen = false;
   bool ventEnabled = false;
-  VentMode ventMode = VentMode.burn; // Burn is the default when vent is on.
-  String emotion = ventEmotionOptions.first;
   bool submitting = false;
+  bool justReleased = false;
   String? error;
   String? confirmation;
 
   bool get hasText => textController.text.trim().isNotEmpty;
 
+  String get moodLabel => mood == null ? 'Mood: Auto' : 'Mood: ${mood!.label}';
+
   void _onTextChanged() {
     if (error != null) error = null;
+    if (justReleased && hasText) justReleased = false;
     notifyListeners();
   }
 
-  void selectTemperature(int? value) {
-    temperature = value;
+  void toggleMoodTray() {
+    moodTrayOpen = !moodTrayOpen;
+    notifyListeners();
+  }
+
+  /// Sets an explicit emotion override, or null to return to Auto.
+  void selectMood(RawEmotion? value) {
+    mood = value;
+    moodTrayOpen = false;
     notifyListeners();
   }
 
   void setVentEnabled(bool enabled) {
     ventEnabled = enabled;
-    if (enabled) {
-      ventMode = VentMode.burn;
-    }
+    if (enabled) justReleased = false;
     confirmation = null;
-    notifyListeners();
-  }
-
-  void setVentMode(VentMode mode) {
-    ventMode = mode;
-    notifyListeners();
-  }
-
-  void setEmotion(String value) {
-    emotion = value;
     notifyListeners();
   }
 
@@ -69,26 +69,24 @@ class CaptureController extends ChangeNotifier {
     submitting = true;
     notifyListeners();
     try {
-      final chosenMode = ventEnabled ? ventMode : VentMode.none;
-      await app.captureThought(
+      final wasVent = ventEnabled;
+      final selectedMood = mood;
+      final saved = await app.captureThought(
         content: raw,
-        temperature: temperature,
-        ventMode: chosenMode,
-        emotion: ventEnabled ? emotion : null,
+        ventMode: wasVent ? VentMode.vent : VentMode.none,
+        emotion: selectedMood?.wire,
       );
-      switch (chosenMode) {
-        case VentMode.none:
-          confirmation = 'Kept in your vault.';
-        case VentMode.burn:
-          confirmation = 'Burned to a pulse — the words were not stored.';
-        case VentMode.seal:
-          confirmation = 'Sealed in the hidden local layer.';
+      if (wasVent) {
+        confirmation = 'Released · Logged as ${saved.emotion.label}';
+        justReleased = true;
+      } else {
+        confirmation = 'Kept in your vault.';
+        justReleased = false;
       }
       textController.clear();
-      temperature = null;
+      mood = null;
+      moodTrayOpen = false;
       ventEnabled = false;
-      ventMode = VentMode.burn;
-      emotion = ventEmotionOptions.first;
       submitting = false;
       notifyListeners();
       return true;

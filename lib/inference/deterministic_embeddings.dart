@@ -11,7 +11,7 @@ import 'similarity.dart';
 /// similarity, clustering and edge rules exactly follow the archived reference
 /// rules. Both are local and reproducible.
 class DeterministicEmbeddingsAdapter extends EmbeddingsAdapter {
-  DeterministicEmbeddingsAdapter();
+  DeterministicEmbeddingsAdapter({this.fallbackReason});
 
   static const int hashedDimensions = 64;
 
@@ -24,7 +24,13 @@ class DeterministicEmbeddingsAdapter extends EmbeddingsAdapter {
   static const String inferenceVersionString = 'v0-rules-1';
 
   @override
-  List<double> embed(String text) {
+  final String? fallbackReason;
+
+  @override
+  Future<List<double>> embed(String text) async => embedSync(text);
+
+  /// Synchronous deterministic hash embedding for internal/unit use.
+  List<double> embedSync(String text) {
     final values = List<double>.filled(hashedDimensions, 0.0);
     for (final token in tokenize(text)) {
       final bucket = _stableHash(token) % hashedDimensions;
@@ -59,7 +65,9 @@ class DeterministicEmbeddingsAdapter extends EmbeddingsAdapter {
   /// The float vectors preserve TF-IDF weights; dimension count is the
   /// vocabulary size of the current corpus so blobs remain self-describing.
   @override
-  Map<String, List<double>> embedCorpus(Map<String, String> documents) {
+  Future<Map<String, List<double>>> embedCorpus(
+    Map<String, String> documents,
+  ) async {
     return embedCorpusWithVocabulary(documents).vectors;
   }
 

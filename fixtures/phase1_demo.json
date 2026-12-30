@@ -1,101 +1,87 @@
 {
-  "name": "Driftline Phase 1 synthetic demo",
+  "name": "Driftline Phase 1.5 synthetic demo",
   "description": "Synthetic 30-day thought set for local verification. No real personal data.",
   "thoughts": [
     {
       "days_ago": 27,
       "content": "Worried I won't sleep tonight; my tired mind keeps reaching for my phone.",
-      "temperature": 1
+      "emotion": "anxious"
     },
     {
       "days_ago": 24,
-      "content": "Anxious about work email piling up; I feel overwhelmed by endless messages.",
-      "temperature": null
+      "content": "Anxious about work email piling up; I feel overwhelmed by endless messages."
     },
     {
       "days_ago": 23,
-      "content": "Maybe I could try a painting practice on Sundays, but I keep thinking it must be productive.",
-      "temperature": null
+      "content": "Maybe I could try a painting practice on Sundays, but I keep thinking it must be productive."
     },
     {
       "days_ago": 21,
-      "content": "Stuck on the same sleep loop; tired at night and scrolling my phone again.",
-      "temperature": null
+      "content": "Stuck on the same sleep loop; tired at night and scrolling my phone again."
     },
     {
       "days_ago": 20,
-      "content": "Curious about the lighthouse by the ocean; maybe a story is forming.",
-      "temperature": null
+      "content": "Curious about the lighthouse by the ocean; maybe a story is forming."
     },
     {
       "days_ago": 19,
-      "content": "The sky looked like wet slate this afternoon.",
-      "temperature": null
+      "content": "The sky looked like wet slate this afternoon."
     },
     {
       "days_ago": 18,
       "content": "Work messages still pile up; anxious and stressed about saying no to email.",
-      "temperature": 2
+      "emotion": "drained"
     },
     {
       "days_ago": 16,
-      "content": "Tension around sleep again tonight; my phone keeps me awake and tired.",
-      "temperature": null
+      "content": "Tension around sleep again tonight; my phone keeps me awake and tired."
     },
     {
       "days_ago": 14,
       "content": "Morning walk cleared my head; feeling grounded and steady.",
-      "temperature": 4
+      "emotion": "calm"
     },
     {
       "days_ago": 13,
-      "content": "What if painting on Sundays became a weekly practice? I wonder what it would look like.",
-      "temperature": null
+      "content": "What if painting on Sundays became a weekly practice? I wonder what it would look like."
     },
     {
       "days_ago": 11,
-      "content": "Tense about work email again; overwhelmed and not calm.",
-      "temperature": null
+      "content": "Tense about work email again; overwhelmed and not calm."
     },
     {
       "days_ago": 10,
-      "content": "The lighthouse by the ocean returned in another dream; what if it means something?",
-      "temperature": null
+      "content": "The lighthouse by the ocean returned in another dream; what if it means something?"
     },
     {
       "days_ago": 8,
-      "content": "I bought a new mug for the kitchen.",
-      "temperature": null
+      "content": "I bought a new mug for the kitchen."
     },
     {
       "days_ago": 5,
-      "content": "Another morning walk; I feel clear, steady, and calm.",
-      "temperature": null
+      "content": "Another morning walk; I feel clear, steady, and calm."
     },
     {
       "days_ago": 4,
-      "content": "Imagine a lighthouse by the ocean; curious where this image leads.",
-      "temperature": null
+      "content": "Imagine a lighthouse by the ocean; curious where this image leads."
     },
     {
       "days_ago": 2,
-      "content": "Imagine painting on Sundays with no pressure; maybe just play and practice.",
-      "temperature": null
+      "content": "Imagine painting on Sundays with no pressure; maybe just play and practice."
     },
     {
       "days_ago": 1,
       "content": "A quiet morning walk helps me stay grounded and clear.",
-      "temperature": 5
+      "emotion": "energized"
     },
     {
       "days_ago": 0.5,
       "content": "I decided to keep painting on Sundays and commit to a weekly practice, no pressure.",
-      "temperature": 4
+      "emotion": "calm"
     },
     {
       "days_ago": 0.25,
-      "content": "I decided and committed to keep my mornings for a walk before sunrise; I feel clear and grounded.",
-      "temperature": null
+      "content": "I decided and committed to keep my mornings for a walk before sunrise; I feel clear and grounded."
     }
   ]
 }

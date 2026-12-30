@@ -20,6 +20,8 @@ dependencies:
   vector_math: ^2.1.4
   path_provider: ^2.1.5
   path: ^1.9.1
+  flutter_onnxruntime: ^1.10.0
+  dart_sentencepiece_tokenizer: ^1.4.4
 
 dev_dependencies:
   flutter_test:
@@ -33,6 +35,7 @@ flutter:
   assets:
     - assets/fixtures/phase1_demo.json
     - assets/fixtures/phase1_bundle_sample.jsonl
+    - assets/models/
   fonts:
     - family: Roboto
       fonts:

@@ -61,27 +61,24 @@ class _HomeShellState extends State<HomeShell> {
         builder: (context, constraints) {
           final wide = constraints.maxWidth >= 1040;
           if (wide) {
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(24, 4, 24, 0),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SizedBox(
-                    width: 392,
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.only(bottom: 28, top: 6),
-                      child: CapturePanel(app: app),
-                    ),
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: 392,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 10, 0, 20),
+                    child: CapturePanel(app: app),
                   ),
-                  const SizedBox(width: 22),
-                  Expanded(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.only(bottom: 28, top: 6),
-                      child: LensPanel(app: app, onInspect: _openInspector),
-                    ),
+                ),
+                const SizedBox(width: 22),
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(0, 6, 24, 28),
+                    child: LensPanel(app: app, onInspect: _openInspector),
                   ),
-                ],
-              ),
+                ),
+              ],
             );
           }
           return SingleChildScrollView(
@@ -102,6 +99,7 @@ class _HomeShellState extends State<HomeShell> {
     return Scaffold(
       key: _scaffoldKey,
       backgroundColor: DriftColors.ink,
+      resizeToAvoidBottomInset: false,
       endDrawerEnableOpenDragGesture: false,
       endDrawer: InspectorDrawer(
         app: app,
@@ -112,16 +110,23 @@ class _HomeShellState extends State<HomeShell> {
         },
         onDeleted: _clearInspectorAfterDelete,
       ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            _TopBar(
-              initialized: app.initialized,
-              thoughtCount: app.allThoughts.length,
-              onSettings: () => _openSettings(app),
-            ),
-            Expanded(child: content),
-          ],
+      body: AnimatedPadding(
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOut,
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: SafeArea(
+          child: Column(
+            children: [
+              _TopBar(
+                initialized: app.initialized,
+                thoughtCount: app.allThoughts.length,
+                onSettings: () => _openSettings(app),
+              ),
+              Expanded(child: content),
+            ],
+          ),
         ),
       ),
     );

@@ -109,6 +109,40 @@ class $ThoughtsTable extends Thoughts
     requiredDuringInsert: false,
     defaultValue: const Constant('none'),
   );
+  static const VerificationMeta _emotionMeta = const VerificationMeta(
+    'emotion',
+  );
+  @override
+  late final GeneratedColumn<String> emotion = GeneratedColumn<String>(
+    'emotion',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _emotionOriginMeta = const VerificationMeta(
+    'emotionOrigin',
+  );
+  @override
+  late final GeneratedColumn<String> emotionOrigin = GeneratedColumn<String>(
+    'emotion_origin',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _emotionConfidenceMeta = const VerificationMeta(
+    'emotionConfidence',
+  );
+  @override
+  late final GeneratedColumn<double> emotionConfidence =
+      GeneratedColumn<double>(
+        'emotion_confidence',
+        aliasedName,
+        true,
+        type: DriftSqlType.double,
+        requiredDuringInsert: false,
+      );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -120,6 +154,9 @@ class $ThoughtsTable extends Thoughts
     source,
     temperature,
     ventMode,
+    emotion,
+    emotionOrigin,
+    emotionConfidence,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -198,6 +235,30 @@ class $ThoughtsTable extends Thoughts
         ventMode.isAcceptableOrUnknown(data['vent_mode']!, _ventModeMeta),
       );
     }
+    if (data.containsKey('emotion')) {
+      context.handle(
+        _emotionMeta,
+        emotion.isAcceptableOrUnknown(data['emotion']!, _emotionMeta),
+      );
+    }
+    if (data.containsKey('emotion_origin')) {
+      context.handle(
+        _emotionOriginMeta,
+        emotionOrigin.isAcceptableOrUnknown(
+          data['emotion_origin']!,
+          _emotionOriginMeta,
+        ),
+      );
+    }
+    if (data.containsKey('emotion_confidence')) {
+      context.handle(
+        _emotionConfidenceMeta,
+        emotionConfidence.isAcceptableOrUnknown(
+          data['emotion_confidence']!,
+          _emotionConfidenceMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -243,6 +304,18 @@ class $ThoughtsTable extends Thoughts
         DriftSqlType.string,
         data['${effectivePrefix}vent_mode'],
       )!,
+      emotion: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}emotion'],
+      ),
+      emotionOrigin: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}emotion_origin'],
+      ),
+      emotionConfidence: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}emotion_confidence'],
+      ),
     );
   }
 
@@ -262,6 +335,13 @@ class ThoughtRow extends DataClass implements Insertable<ThoughtRow> {
   final String source;
   final int? temperature;
   final String ventMode;
+
+  /// Unified raw emotion wire value (see `RawEmotion`).
+  final String? emotion;
+
+  /// `inferred` or `user_override`; user overrides are never overwritten.
+  final String? emotionOrigin;
+  final double? emotionConfidence;
   const ThoughtRow({
     required this.id,
     this.content,
@@ -272,6 +352,9 @@ class ThoughtRow extends DataClass implements Insertable<ThoughtRow> {
     required this.source,
     this.temperature,
     required this.ventMode,
+    this.emotion,
+    this.emotionOrigin,
+    this.emotionConfidence,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -291,6 +374,15 @@ class ThoughtRow extends DataClass implements Insertable<ThoughtRow> {
       map['temperature'] = Variable<int>(temperature);
     }
     map['vent_mode'] = Variable<String>(ventMode);
+    if (!nullToAbsent || emotion != null) {
+      map['emotion'] = Variable<String>(emotion);
+    }
+    if (!nullToAbsent || emotionOrigin != null) {
+      map['emotion_origin'] = Variable<String>(emotionOrigin);
+    }
+    if (!nullToAbsent || emotionConfidence != null) {
+      map['emotion_confidence'] = Variable<double>(emotionConfidence);
+    }
     return map;
   }
 
@@ -311,6 +403,15 @@ class ThoughtRow extends DataClass implements Insertable<ThoughtRow> {
           ? const Value.absent()
           : Value(temperature),
       ventMode: Value(ventMode),
+      emotion: emotion == null && nullToAbsent
+          ? const Value.absent()
+          : Value(emotion),
+      emotionOrigin: emotionOrigin == null && nullToAbsent
+          ? const Value.absent()
+          : Value(emotionOrigin),
+      emotionConfidence: emotionConfidence == null && nullToAbsent
+          ? const Value.absent()
+          : Value(emotionConfidence),
     );
   }
 
@@ -329,6 +430,11 @@ class ThoughtRow extends DataClass implements Insertable<ThoughtRow> {
       source: serializer.fromJson<String>(json['source']),
       temperature: serializer.fromJson<int?>(json['temperature']),
       ventMode: serializer.fromJson<String>(json['ventMode']),
+      emotion: serializer.fromJson<String?>(json['emotion']),
+      emotionOrigin: serializer.fromJson<String?>(json['emotionOrigin']),
+      emotionConfidence: serializer.fromJson<double?>(
+        json['emotionConfidence'],
+      ),
     );
   }
   @override
@@ -344,6 +450,9 @@ class ThoughtRow extends DataClass implements Insertable<ThoughtRow> {
       'source': serializer.toJson<String>(source),
       'temperature': serializer.toJson<int?>(temperature),
       'ventMode': serializer.toJson<String>(ventMode),
+      'emotion': serializer.toJson<String?>(emotion),
+      'emotionOrigin': serializer.toJson<String?>(emotionOrigin),
+      'emotionConfidence': serializer.toJson<double?>(emotionConfidence),
     };
   }
 
@@ -357,6 +466,9 @@ class ThoughtRow extends DataClass implements Insertable<ThoughtRow> {
     String? source,
     Value<int?> temperature = const Value.absent(),
     String? ventMode,
+    Value<String?> emotion = const Value.absent(),
+    Value<String?> emotionOrigin = const Value.absent(),
+    Value<double?> emotionConfidence = const Value.absent(),
   }) => ThoughtRow(
     id: id ?? this.id,
     content: content.present ? content.value : this.content,
@@ -367,6 +479,13 @@ class ThoughtRow extends DataClass implements Insertable<ThoughtRow> {
     source: source ?? this.source,
     temperature: temperature.present ? temperature.value : this.temperature,
     ventMode: ventMode ?? this.ventMode,
+    emotion: emotion.present ? emotion.value : this.emotion,
+    emotionOrigin: emotionOrigin.present
+        ? emotionOrigin.value
+        : this.emotionOrigin,
+    emotionConfidence: emotionConfidence.present
+        ? emotionConfidence.value
+        : this.emotionConfidence,
   );
   ThoughtRow copyWithCompanion(ThoughtsCompanion data) {
     return ThoughtRow(
@@ -383,6 +502,13 @@ class ThoughtRow extends DataClass implements Insertable<ThoughtRow> {
           ? data.temperature.value
           : this.temperature,
       ventMode: data.ventMode.present ? data.ventMode.value : this.ventMode,
+      emotion: data.emotion.present ? data.emotion.value : this.emotion,
+      emotionOrigin: data.emotionOrigin.present
+          ? data.emotionOrigin.value
+          : this.emotionOrigin,
+      emotionConfidence: data.emotionConfidence.present
+          ? data.emotionConfidence.value
+          : this.emotionConfidence,
     );
   }
 
@@ -397,7 +523,10 @@ class ThoughtRow extends DataClass implements Insertable<ThoughtRow> {
           ..write('isDeleted: $isDeleted, ')
           ..write('source: $source, ')
           ..write('temperature: $temperature, ')
-          ..write('ventMode: $ventMode')
+          ..write('ventMode: $ventMode, ')
+          ..write('emotion: $emotion, ')
+          ..write('emotionOrigin: $emotionOrigin, ')
+          ..write('emotionConfidence: $emotionConfidence')
           ..write(')'))
         .toString();
   }
@@ -413,6 +542,9 @@ class ThoughtRow extends DataClass implements Insertable<ThoughtRow> {
     source,
     temperature,
     ventMode,
+    emotion,
+    emotionOrigin,
+    emotionConfidence,
   );
   @override
   bool operator ==(Object other) =>
@@ -426,7 +558,10 @@ class ThoughtRow extends DataClass implements Insertable<ThoughtRow> {
           other.isDeleted == this.isDeleted &&
           other.source == this.source &&
           other.temperature == this.temperature &&
-          other.ventMode == this.ventMode);
+          other.ventMode == this.ventMode &&
+          other.emotion == this.emotion &&
+          other.emotionOrigin == this.emotionOrigin &&
+          other.emotionConfidence == this.emotionConfidence);
 }
 
 class ThoughtsCompanion extends UpdateCompanion<ThoughtRow> {
@@ -439,6 +574,9 @@ class ThoughtsCompanion extends UpdateCompanion<ThoughtRow> {
   final Value<String> source;
   final Value<int?> temperature;
   final Value<String> ventMode;
+  final Value<String?> emotion;
+  final Value<String?> emotionOrigin;
+  final Value<double?> emotionConfidence;
   final Value<int> rowid;
   const ThoughtsCompanion({
     this.id = const Value.absent(),
@@ -450,6 +588,9 @@ class ThoughtsCompanion extends UpdateCompanion<ThoughtRow> {
     this.source = const Value.absent(),
     this.temperature = const Value.absent(),
     this.ventMode = const Value.absent(),
+    this.emotion = const Value.absent(),
+    this.emotionOrigin = const Value.absent(),
+    this.emotionConfidence = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ThoughtsCompanion.insert({
@@ -462,6 +603,9 @@ class ThoughtsCompanion extends UpdateCompanion<ThoughtRow> {
     required String source,
     this.temperature = const Value.absent(),
     this.ventMode = const Value.absent(),
+    this.emotion = const Value.absent(),
+    this.emotionOrigin = const Value.absent(),
+    this.emotionConfidence = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        createdAt = Value(createdAt),
@@ -477,6 +621,9 @@ class ThoughtsCompanion extends UpdateCompanion<ThoughtRow> {
     Expression<String>? source,
     Expression<int>? temperature,
     Expression<String>? ventMode,
+    Expression<String>? emotion,
+    Expression<String>? emotionOrigin,
+    Expression<double>? emotionConfidence,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -489,6 +636,9 @@ class ThoughtsCompanion extends UpdateCompanion<ThoughtRow> {
       if (source != null) 'source': source,
       if (temperature != null) 'temperature': temperature,
       if (ventMode != null) 'vent_mode': ventMode,
+      if (emotion != null) 'emotion': emotion,
+      if (emotionOrigin != null) 'emotion_origin': emotionOrigin,
+      if (emotionConfidence != null) 'emotion_confidence': emotionConfidence,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -503,6 +653,9 @@ class ThoughtsCompanion extends UpdateCompanion<ThoughtRow> {
     Value<String>? source,
     Value<int?>? temperature,
     Value<String>? ventMode,
+    Value<String?>? emotion,
+    Value<String?>? emotionOrigin,
+    Value<double?>? emotionConfidence,
     Value<int>? rowid,
   }) {
     return ThoughtsCompanion(
@@ -515,6 +668,9 @@ class ThoughtsCompanion extends UpdateCompanion<ThoughtRow> {
       source: source ?? this.source,
       temperature: temperature ?? this.temperature,
       ventMode: ventMode ?? this.ventMode,
+      emotion: emotion ?? this.emotion,
+      emotionOrigin: emotionOrigin ?? this.emotionOrigin,
+      emotionConfidence: emotionConfidence ?? this.emotionConfidence,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -549,6 +705,15 @@ class ThoughtsCompanion extends UpdateCompanion<ThoughtRow> {
     if (ventMode.present) {
       map['vent_mode'] = Variable<String>(ventMode.value);
     }
+    if (emotion.present) {
+      map['emotion'] = Variable<String>(emotion.value);
+    }
+    if (emotionOrigin.present) {
+      map['emotion_origin'] = Variable<String>(emotionOrigin.value);
+    }
+    if (emotionConfidence.present) {
+      map['emotion_confidence'] = Variable<double>(emotionConfidence.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -567,6 +732,9 @@ class ThoughtsCompanion extends UpdateCompanion<ThoughtRow> {
           ..write('source: $source, ')
           ..write('temperature: $temperature, ')
           ..write('ventMode: $ventMode, ')
+          ..write('emotion: $emotion, ')
+          ..write('emotionOrigin: $emotionOrigin, ')
+          ..write('emotionConfidence: $emotionConfidence, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3203,6 +3371,273 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingRow> {
   }
 }
 
+class $ClusterLabelsTable extends ClusterLabels
+    with TableInfo<$ClusterLabelsTable, ClusterLabelRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ClusterLabelsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _clusterIdMeta = const VerificationMeta(
+    'clusterId',
+  );
+  @override
+  late final GeneratedColumn<String> clusterId = GeneratedColumn<String>(
+    'cluster_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _labelMeta = const VerificationMeta('label');
+  @override
+  late final GeneratedColumn<String> label = GeneratedColumn<String>(
+    'label',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [clusterId, label, updatedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'cluster_labels';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ClusterLabelRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('cluster_id')) {
+      context.handle(
+        _clusterIdMeta,
+        clusterId.isAcceptableOrUnknown(data['cluster_id']!, _clusterIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_clusterIdMeta);
+    }
+    if (data.containsKey('label')) {
+      context.handle(
+        _labelMeta,
+        label.isAcceptableOrUnknown(data['label']!, _labelMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_labelMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {clusterId};
+  @override
+  ClusterLabelRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ClusterLabelRow(
+      clusterId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cluster_id'],
+      )!,
+      label: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}label'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $ClusterLabelsTable createAlias(String alias) {
+    return $ClusterLabelsTable(attachedDatabase, alias);
+  }
+}
+
+class ClusterLabelRow extends DataClass implements Insertable<ClusterLabelRow> {
+  final String clusterId;
+  final String label;
+  final DateTime updatedAt;
+  const ClusterLabelRow({
+    required this.clusterId,
+    required this.label,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['cluster_id'] = Variable<String>(clusterId);
+    map['label'] = Variable<String>(label);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  ClusterLabelsCompanion toCompanion(bool nullToAbsent) {
+    return ClusterLabelsCompanion(
+      clusterId: Value(clusterId),
+      label: Value(label),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory ClusterLabelRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ClusterLabelRow(
+      clusterId: serializer.fromJson<String>(json['clusterId']),
+      label: serializer.fromJson<String>(json['label']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'clusterId': serializer.toJson<String>(clusterId),
+      'label': serializer.toJson<String>(label),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  ClusterLabelRow copyWith({
+    String? clusterId,
+    String? label,
+    DateTime? updatedAt,
+  }) => ClusterLabelRow(
+    clusterId: clusterId ?? this.clusterId,
+    label: label ?? this.label,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  ClusterLabelRow copyWithCompanion(ClusterLabelsCompanion data) {
+    return ClusterLabelRow(
+      clusterId: data.clusterId.present ? data.clusterId.value : this.clusterId,
+      label: data.label.present ? data.label.value : this.label,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ClusterLabelRow(')
+          ..write('clusterId: $clusterId, ')
+          ..write('label: $label, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(clusterId, label, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ClusterLabelRow &&
+          other.clusterId == this.clusterId &&
+          other.label == this.label &&
+          other.updatedAt == this.updatedAt);
+}
+
+class ClusterLabelsCompanion extends UpdateCompanion<ClusterLabelRow> {
+  final Value<String> clusterId;
+  final Value<String> label;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const ClusterLabelsCompanion({
+    this.clusterId = const Value.absent(),
+    this.label = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ClusterLabelsCompanion.insert({
+    required String clusterId,
+    required String label,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : clusterId = Value(clusterId),
+       label = Value(label),
+       updatedAt = Value(updatedAt);
+  static Insertable<ClusterLabelRow> custom({
+    Expression<String>? clusterId,
+    Expression<String>? label,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (clusterId != null) 'cluster_id': clusterId,
+      if (label != null) 'label': label,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ClusterLabelsCompanion copyWith({
+    Value<String>? clusterId,
+    Value<String>? label,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return ClusterLabelsCompanion(
+      clusterId: clusterId ?? this.clusterId,
+      label: label ?? this.label,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (clusterId.present) {
+      map['cluster_id'] = Variable<String>(clusterId.value);
+    }
+    if (label.present) {
+      map['label'] = Variable<String>(label.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ClusterLabelsCompanion(')
+          ..write('clusterId: $clusterId, ')
+          ..write('label: $label, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -3216,6 +3651,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $ThoughtEmbeddingsTable(this);
   late final $EdgesTable edges = $EdgesTable(this);
   late final $AppSettingsTable appSettings = $AppSettingsTable(this);
+  late final $ClusterLabelsTable clusterLabels = $ClusterLabelsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -3228,6 +3664,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     thoughtEmbeddings,
     edges,
     appSettings,
+    clusterLabels,
   ];
 }
 
@@ -3241,6 +3678,9 @@ typedef $$ThoughtsTableCreateCompanionBuilder = ThoughtsCompanion Function({
   required String source,
   Value<int?> temperature,
   Value<String> ventMode,
+  Value<String?> emotion,
+  Value<String?> emotionOrigin,
+  Value<double?> emotionConfidence,
   Value<int> rowid,
 });
 typedef $$ThoughtsTableUpdateCompanionBuilder = ThoughtsCompanion Function({
@@ -3253,6 +3693,9 @@ typedef $$ThoughtsTableUpdateCompanionBuilder = ThoughtsCompanion Function({
   Value<String> source,
   Value<int?> temperature,
   Value<String> ventMode,
+  Value<String?> emotion,
+  Value<String?> emotionOrigin,
+  Value<double?> emotionConfidence,
   Value<int> rowid,
 });
 
@@ -3427,6 +3870,21 @@ class $$ThoughtsTableFilterComposer
 
   ColumnFilters<String> get ventMode => $composableBuilder(
     column: $table.ventMode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get emotion => $composableBuilder(
+    column: $table.emotion,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get emotionOrigin => $composableBuilder(
+    column: $table.emotionOrigin,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get emotionConfidence => $composableBuilder(
+    column: $table.emotionConfidence,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3634,6 +4092,21 @@ class $$ThoughtsTableOrderingComposer
     column: $table.ventMode,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get emotion => $composableBuilder(
+    column: $table.emotion,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get emotionOrigin => $composableBuilder(
+    column: $table.emotionOrigin,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get emotionConfidence => $composableBuilder(
+    column: $table.emotionConfidence,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$ThoughtsTableAnnotationComposer
@@ -3675,6 +4148,19 @@ class $$ThoughtsTableAnnotationComposer
 
   GeneratedColumn<String> get ventMode =>
       $composableBuilder(column: $table.ventMode, builder: (column) => column);
+
+  GeneratedColumn<String> get emotion =>
+      $composableBuilder(column: $table.emotion, builder: (column) => column);
+
+  GeneratedColumn<String> get emotionOrigin => $composableBuilder(
+    column: $table.emotionOrigin,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get emotionConfidence => $composableBuilder(
+    column: $table.emotionConfidence,
+    builder: (column) => column,
+  );
 
   Expression<T> ventPulsesRefs<T extends Object>(
     Expression<T> Function($$VentPulsesTableAnnotationComposer a) f,
@@ -3872,6 +4358,9 @@ class $$ThoughtsTableTableManager
                 Value<String> source = const Value.absent(),
                 Value<int?> temperature = const Value.absent(),
                 Value<String> ventMode = const Value.absent(),
+                Value<String?> emotion = const Value.absent(),
+                Value<String?> emotionOrigin = const Value.absent(),
+                Value<double?> emotionConfidence = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ThoughtsCompanion(
                 id: id,
@@ -3883,6 +4372,9 @@ class $$ThoughtsTableTableManager
                 source: source,
                 temperature: temperature,
                 ventMode: ventMode,
+                emotion: emotion,
+                emotionOrigin: emotionOrigin,
+                emotionConfidence: emotionConfidence,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -3896,6 +4388,9 @@ class $$ThoughtsTableTableManager
                 required String source,
                 Value<int?> temperature = const Value.absent(),
                 Value<String> ventMode = const Value.absent(),
+                Value<String?> emotion = const Value.absent(),
+                Value<String?> emotionOrigin = const Value.absent(),
+                Value<double?> emotionConfidence = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ThoughtsCompanion.insert(
                 id: id,
@@ -3907,6 +4402,9 @@ class $$ThoughtsTableTableManager
                 source: source,
                 temperature: temperature,
                 ventMode: ventMode,
+                emotion: emotion,
+                emotionOrigin: emotionOrigin,
+                emotionConfidence: emotionConfidence,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -6142,6 +6640,177 @@ typedef $$AppSettingsTableProcessedTableManager =
       AppSettingRow,
       PrefetchHooks Function()
     >;
+typedef $$ClusterLabelsTableCreateCompanionBuilder =
+    ClusterLabelsCompanion Function({
+      required String clusterId,
+      required String label,
+      required DateTime updatedAt,
+      Value<int> rowid,
+    });
+typedef $$ClusterLabelsTableUpdateCompanionBuilder =
+    ClusterLabelsCompanion Function({
+      Value<String> clusterId,
+      Value<String> label,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$ClusterLabelsTableFilterComposer
+    extends Composer<_$AppDatabase, $ClusterLabelsTable> {
+  $$ClusterLabelsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get clusterId => $composableBuilder(
+    column: $table.clusterId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get label => $composableBuilder(
+    column: $table.label,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ClusterLabelsTableOrderingComposer
+    extends Composer<_$AppDatabase, $ClusterLabelsTable> {
+  $$ClusterLabelsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get clusterId => $composableBuilder(
+    column: $table.clusterId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get label => $composableBuilder(
+    column: $table.label,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ClusterLabelsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ClusterLabelsTable> {
+  $$ClusterLabelsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get clusterId =>
+      $composableBuilder(column: $table.clusterId, builder: (column) => column);
+
+  GeneratedColumn<String> get label =>
+      $composableBuilder(column: $table.label, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$ClusterLabelsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ClusterLabelsTable,
+          ClusterLabelRow,
+          $$ClusterLabelsTableFilterComposer,
+          $$ClusterLabelsTableOrderingComposer,
+          $$ClusterLabelsTableAnnotationComposer,
+          $$ClusterLabelsTableCreateCompanionBuilder,
+          $$ClusterLabelsTableUpdateCompanionBuilder,
+          (
+            ClusterLabelRow,
+            BaseReferences<_$AppDatabase, $ClusterLabelsTable, ClusterLabelRow>,
+          ),
+          ClusterLabelRow,
+          PrefetchHooks Function()
+        > {
+  $$ClusterLabelsTableTableManager(_$AppDatabase db, $ClusterLabelsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ClusterLabelsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ClusterLabelsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ClusterLabelsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> clusterId = const Value.absent(),
+                Value<String> label = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ClusterLabelsCompanion(
+                clusterId: clusterId,
+                label: label,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String clusterId,
+                required String label,
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => ClusterLabelsCompanion.insert(
+                clusterId: clusterId,
+                label: label,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ClusterLabelsTable, ClusterLabelRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $ClusterLabelsTable,
+                    ClusterLabelRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ClusterLabelsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ClusterLabelsTable,
+      ClusterLabelRow,
+      $$ClusterLabelsTableFilterComposer,
+      $$ClusterLabelsTableOrderingComposer,
+      $$ClusterLabelsTableAnnotationComposer,
+      $$ClusterLabelsTableCreateCompanionBuilder,
+      $$ClusterLabelsTableUpdateCompanionBuilder,
+      (
+        ClusterLabelRow,
+        BaseReferences<_$AppDatabase, $ClusterLabelsTable, ClusterLabelRow>,
+      ),
+      ClusterLabelRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -6160,4 +6829,6 @@ class $AppDatabaseManager {
       $$EdgesTableTableManager(_db, _db.edges);
   $$AppSettingsTableTableManager get appSettings =>
       $$AppSettingsTableTableManager(_db, _db.appSettings);
+  $$ClusterLabelsTableTableManager get clusterLabels =>
+      $$ClusterLabelsTableTableManager(_db, _db.clusterLabels);
 }

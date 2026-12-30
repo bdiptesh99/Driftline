@@ -2,10 +2,13 @@ import 'dart:io';
 
 import 'package:driftline/app/app.dart';
 import 'package:driftline/app/driftline_controller.dart';
+import 'package:driftline/app/theme.dart';
 import 'package:driftline/core/clock.dart';
 import 'package:driftline/domain/edge.dart';
+import 'package:driftline/domain/emotion.dart';
 import 'package:driftline/domain/thought.dart';
 import 'package:driftline/domain/vent.dart';
+import 'package:driftline/inference/deterministic_embeddings.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -23,6 +26,8 @@ Future<DriftlineController> pumpDriftline(
   final controller = DriftlineController(
     db: openMemoryDatabase(),
     clock: FixedClock(fixedNow),
+    engineLoader: () async =>
+        DeterministicEmbeddingsAdapter(fallbackReason: 'test'),
   );
   addTearDown(controller.db.close);
   if (seedFixture) {
@@ -39,26 +44,37 @@ Future<DriftlineController> pumpDriftline(
 }
 
 void main() {
-  testWidgets('captures a thought from the zero-friction input', (
+  testWidgets('captures a thought from the open-canvas input with mood', (
     tester,
   ) async {
     final controller = await pumpDriftline(tester);
     expect(find.text('Capture'), findsOneWidget);
     expect(find.text('Lens'), findsOneWidget);
+    expect(find.byKey(const ValueKey('temperature-4')), findsNothing);
+    expect(find.text('Mood: Auto'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('capture-mood')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('mood-tray')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('mood-calm')));
+    await tester.pumpAndSettle();
+    expect(find.text('Mood: Calm'), findsOneWidget);
 
     await tester.enterText(
       find.byKey(const ValueKey('capture-input')),
       '  A quiet synthetic morning thought.  ',
     );
-    await tester.tap(find.byKey(const ValueKey('temperature-4')));
-    await tester.pump();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('capture-submit')));
     await tester.tap(find.byKey(const ValueKey('capture-submit')));
     await tester.pumpAndSettle();
 
     expect(controller.allThoughts, hasLength(1));
     final thought = controller.allThoughts.single;
     expect(thought.content, 'A quiet synthetic morning thought.');
-    expect(thought.temperature, 4);
+    expect(thought.temperature, isNull);
+    expect(thought.emotion, RawEmotion.calm);
+    expect(thought.emotionOrigin, EmotionOrigin.user);
     expect(thought.ventMode, VentMode.none);
     expect(thought.state, isA<ThoughtState>());
     expect(find.byKey(const ValueKey('capture-confirmation')), findsOneWidget);
@@ -71,80 +87,76 @@ void main() {
     expect(field.controller!.text, isEmpty);
   });
 
-  testWidgets(
-    'vent is off by default; burn stores no literal text, seal hides',
-    (tester) async {
-      final controller = await pumpDriftline(tester);
-      final initialSwitch = tester.widget<Switch>(
-        find.byKey(const ValueKey('vent-switch')),
-      );
-      expect(initialSwitch.value, isFalse);
-      expect(find.textContaining('Burn keeps only a pulse'), findsNothing);
+  testWidgets('vent tint, release toast, private pulse, reset, and Park stub', (
+    tester,
+  ) async {
+    final controller = await pumpDriftline(tester);
+    final initialChip = tester.widget<FilterChip>(
+      find.byKey(const ValueKey('capture-vent')),
+    );
+    expect(initialChip.selected, isFalse);
+    expect(find.byKey(const ValueKey('capture-vent-note')), findsNothing);
+    expect(find.text('Drop ↑'), findsOneWidget);
+    final park = tester.widget<ActionChip>(
+      find.byKey(const ValueKey('capture-park')),
+    );
+    expect(park.onPressed, isNull);
+    expect(find.byTooltip('Park — coming next'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('capture-park')));
+    await tester.pump();
+    expect(controller.allThoughts, isEmpty);
 
-      await tester.tap(find.byKey(const ValueKey('vent-switch')));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Burn keeps only a pulse'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('capture-vent')));
+    await tester.pumpAndSettle();
+    final activeChip = tester.widget<FilterChip>(
+      find.byKey(const ValueKey('capture-vent')),
+    );
+    expect(activeChip.selected, isTrue);
+    expect(find.byKey(const ValueKey('capture-vent-note')), findsOneWidget);
+    expect(find.text('Release'), findsOneWidget);
+    final surface = tester.widget<AnimatedContainer>(
+      find.byKey(const ValueKey('capture-surface')),
+    );
+    final decoration = surface.decoration! as BoxDecoration;
+    expect(
+      decoration.border!.top.color,
+      DriftColors.warm.withValues(alpha: 0.55),
+    );
 
-      const burnSecret = 'burned synthetic zephyr secret';
-      await tester.enterText(
-        find.byKey(const ValueKey('capture-input')),
-        burnSecret,
-      );
-      final submitAfterBurn = find.byKey(const ValueKey('capture-submit'));
-      await tester.ensureVisible(submitAfterBurn);
-      await tester.pumpAndSettle();
-      await tester.tap(submitAfterBurn);
-      await tester.pumpAndSettle();
+    const ventSecret = 'I feel so anxious and worried tonight zephyr';
+    await tester.enterText(
+      find.byKey(const ValueKey('capture-input')),
+      ventSecret,
+    );
+    final submit = find.byKey(const ValueKey('capture-submit'));
+    await tester.ensureVisible(submit);
+    await tester.pumpAndSettle();
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
 
-      expect(controller.allThoughts, hasLength(1));
-      final burned = controller.allThoughts.single;
-      expect(burned.ventMode, VentMode.burn);
-      expect(burned.content, isNull);
-      expect(burned.contentHash, isNull);
-      expect(burned.pulse, isNotNull);
-      expect(await dumpDatabase(controller.db), isNot(contains('zephyr')));
-      expect(find.textContaining('Burned to a pulse'), findsOneWidget);
-      final resetSwitch = tester.widget<Switch>(
-        find.byKey(const ValueKey('vent-switch')),
-      );
-      expect(resetSwitch.value, isFalse);
-
-      final ventSwitch = find.byKey(const ValueKey('vent-switch'));
-      await tester.ensureVisible(ventSwitch);
-      await tester.pumpAndSettle();
-      await tester.tap(ventSwitch);
-      await tester.pumpAndSettle();
-      final sealSegment = find.text('Seal');
-      await tester.ensureVisible(sealSegment);
-      await tester.pumpAndSettle();
-      await tester.tap(sealSegment);
-      await tester.pumpAndSettle();
-      const sealSecret = 'sealed synthetic quartz secret';
-      await tester.enterText(
-        find.byKey(const ValueKey('capture-input')),
-        sealSecret,
-      );
-      final submitAfterSeal = find.byKey(const ValueKey('capture-submit'));
-      await tester.ensureVisible(submitAfterSeal);
-      await tester.pumpAndSettle();
-      await tester.tap(submitAfterSeal);
-      await tester.pumpAndSettle();
-
-      expect(controller.allThoughts, hasLength(2));
-      final sealed = controller.allThoughts.firstWhere(
-        (thought) => thought.ventMode == VentMode.seal,
-      );
-      expect(sealed.content, isNull);
-      expect(sealed.displayContent, contains('Sealed vent'));
-      final rawRows = await controller.db
-          .customSelect('SELECT content FROM thoughts')
-          .get();
-      for (final row in rawRows) {
-        expect(row.data['content'], isNull);
-      }
-      expect(await dumpDatabase(controller.db), contains('quartz'));
-    },
-  );
+    expect(controller.allThoughts, hasLength(1));
+    final released = controller.allThoughts.single;
+    expect(released.ventMode, VentMode.vent);
+    expect(released.content, isNull);
+    expect(released.contentHash, isNull);
+    expect(released.pulse, isNotNull);
+    expect(released.pulse!.emotion, 'anxious');
+    expect(released.emotion, RawEmotion.anxious);
+    expect(released.emotionOrigin, EmotionOrigin.inferred);
+    expect(await dumpDatabase(controller.db), isNot(contains('zephyr')));
+    expect(find.text('Released · Logged as Anxious'), findsOneWidget);
+    final fade = tester.widget<AnimatedOpacity>(
+      find.ancestor(
+        of: find.byKey(const ValueKey('capture-input')),
+        matching: find.byType(AnimatedOpacity),
+      ),
+    );
+    expect(fade.opacity, 0.22);
+    final resetChip = tester.widget<FilterChip>(
+      find.byKey(const ValueKey('capture-vent')),
+    );
+    expect(resetChip.selected, isFalse);
+  });
 
   testWidgets('lenses render, headspace orbits, and inspector edits quietly', (
     tester,
@@ -223,6 +235,20 @@ void main() {
     expect(after.state, desired);
     expect(after.stateOrigin, StateOrigin.user);
 
+    final desiredEmotion = after.emotion == RawEmotion.calm
+        ? RawEmotion.anxious
+        : RawEmotion.calm;
+    final emotionChip = find.byKey(
+      ValueKey('inspector-emotion-${desiredEmotion.wire}'),
+    );
+    await tester.ensureVisible(emotionChip);
+    await tester.pumpAndSettle();
+    await tester.tap(emotionChip);
+    await tester.pumpAndSettle();
+    final afterEmotion = await controller.thoughts.getThought(targetId);
+    expect(afterEmotion.emotion, desiredEmotion);
+    expect(afterEmotion.emotionOrigin, EmotionOrigin.user);
+
     await tester.tap(find.byKey(const ValueKey('inspector-close')));
     await tester.pumpAndSettle();
 
@@ -258,6 +284,31 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('settings-button')));
     await tester.pumpAndSettle();
     expect(find.text('Settings & sync'), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-engine-info')), findsOneWidget);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('settings-engine-label')))
+          .data,
+      'Engine: ${controller.inference.engineLabel}',
+    );
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('settings-model-label')))
+          .data,
+      'Model: ${controller.inference.modelName}',
+    );
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('settings-version-label')))
+          .data,
+      'Embedding version: ${controller.inference.embeddingVersion}',
+    );
+    if (controller.inference.fallbackReason != null) {
+      expect(
+        find.byKey(const ValueKey('settings-fallback-reason')),
+        findsOneWidget,
+      );
+    }
 
     await tester.tap(find.byKey(const ValueKey('nudges-switch')));
     await tester.pumpAndSettle();

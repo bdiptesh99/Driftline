@@ -67,9 +67,11 @@ class FixtureLoader {
         Duration(microseconds: (daysAgo * Duration.microsecondsPerDay).round()),
       );
       final temperature = (item['temperature'] as num?)?.toInt();
+      final emotion = item['emotion'] as String?;
       await inference.recordThought(
         item['content'] as String,
         temperature: temperature,
+        emotion: emotion,
         createdAt: createdAt,
         source: source,
       );

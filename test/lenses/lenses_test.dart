@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:driftline/data/repositories/fixture_loader.dart';
 import 'package:driftline/domain/edge.dart';
+import 'package:driftline/domain/emotion.dart';
 import 'package:driftline/domain/lens_models.dart';
 import 'package:driftline/domain/thought.dart';
 import 'package:driftline/domain/vent.dart';
@@ -207,7 +208,7 @@ void main() {
 
     final vented = await env.inference.captureThought(
       content: 'Overwhelmed and tense tonight!',
-      ventMode: VentMode.burn,
+      ventMode: VentMode.vent,
     );
     final withVent = buildTemperature(
       await env.thoughts.listThoughts(),
@@ -217,12 +218,37 @@ void main() {
     final point = withVent.points.firstWhere((p) => p.thoughtId == vented.id);
     expect(point.ventBoost, greaterThan(0));
     expect(point.glow, greaterThan(point.value));
+
+    final trajectory = buildTrajectory(
+      await env.thoughts.listThoughts(),
+      await env.edges.listEdges(),
+      now: fixedNow,
+    );
+    final pulseEvent = trajectory.events.firstWhere(
+      (event) => event.thoughtId == vented.id && event.type == 'pulse',
+    );
+    expect(pulseEvent.label, 'Released pulse');
+    final pulsePoint = trajectory.threads
+        .expand((thread) => thread.points)
+        .firstWhere((point) => point.thoughtId == vented.id);
+    expect(pulsePoint.isVent, isTrue);
+    expect(pulsePoint.ventEmotion, isNotNull);
+
+    final headspace = buildHeadspace(
+      await env.thoughts.listThoughts(),
+      await env.edges.listEdges(),
+      now: fixedNow,
+    );
+    expect(
+      headspace.points.map((point) => point.thoughtId),
+      isNot(contains(vented.id)),
+    );
   });
 
-  test('temperature user value wins over inferred estimate', () async {
+  test('temperature reads emotion valence and origin', () async {
     final env = TestEnv();
     addTearDown(env.close);
-    final thought = await env.thoughts.insertRawThought(
+    final legacyRated = await env.thoughts.insertRawThought(
       content: 'Calm, clear, steady, grounded.',
       state: ThoughtState.anchor,
       stateConfidence: 0.8,
@@ -231,14 +257,25 @@ void main() {
       temperature: 1,
       createdAt: fixedNow,
     );
-    final resolved = resolveTemperature(thought);
+    final resolved = resolveTemperature(legacyRated);
+    expect(legacyRated.emotion, RawEmotion.anxious);
+    expect(legacyRated.emotionOrigin, EmotionOrigin.user);
     expect(resolved.value, 1.0);
     expect(resolved.source, 'user');
-    final withoutTemp = thought.copyWith(clearTemperature: true);
-    final inferred = resolveTemperature(withoutTemp);
-    expect(inferred.source, 'inferred');
-    expect(inferred.value, greaterThan(3.0));
-    expect(estimateTemperature(withoutTemp), inferred.value);
+
+    final inferred = await env.thoughts.insertRawThought(
+      content: 'Calm, clear, steady, grounded.',
+      state: ThoughtState.anchor,
+      stateConfidence: 0.8,
+      inferredTemperature: 4.9,
+      inferenceVersion: inferenceVersion,
+      emotion: RawEmotion.calm,
+      createdAt: fixedNow,
+    );
+    final inferredResolved = resolveTemperature(inferred);
+    expect(inferredResolved.source, 'inferred');
+    expect(inferredResolved.value, RawEmotion.calm.valence);
+    expect(estimateTemperature(inferred), inferredResolved.value);
   });
 
   test(

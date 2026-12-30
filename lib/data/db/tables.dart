@@ -2,9 +2,9 @@ import 'package:drift/drift.dart';
 
 /// Append-only raw thought vault. Derived inference lives in separate tables.
 ///
-/// `content` and `content_hash` are null for vented thoughts (`burn`/`seal`).
-/// A burned vent never stores literal text anywhere; a sealed vent stores text
-/// only in [SealedVentTexts], which normal queries, lenses and export ignore.
+/// `content` and `content_hash` are null for vented thoughts. A released vent
+/// never stores literal text anywhere; the legacy `sealed_vent_text` table is
+/// retained only so old local rows survive migration without data loss.
 @DataClassName('ThoughtRow')
 class Thoughts extends Table {
   TextColumn get id => text()();
@@ -17,13 +17,24 @@ class Thoughts extends Table {
   IntColumn get temperature => integer().nullable()();
   TextColumn get ventMode => text().withDefault(const Constant('none'))();
 
+  /// Unified raw emotion wire value (see `RawEmotion`).
+  TextColumn get emotion => text().nullable()();
+
+  /// `inferred` or `user_override`; user overrides are never overwritten.
+  TextColumn get emotionOrigin => text().nullable()();
+  RealColumn get emotionConfidence => real().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 
   @override
   List<String> get customConstraints => [
-    "CHECK (vent_mode IN ('none', 'burn', 'seal'))",
+    "CHECK (vent_mode IN ('none', 'vent'))",
     'CHECK (temperature IS NULL OR (temperature BETWEEN 1 AND 5))',
+    'CHECK (emotion IS NULL OR emotion IN '
+        "('anxious', 'frustrated', 'drained', 'sad', 'neutral', 'calm', 'clear', 'energized'))",
+    'CHECK (emotion_origin IS NULL OR emotion_origin IN '
+        "('inferred', 'user_override'))",
   ];
 }
 
@@ -43,7 +54,8 @@ class VentPulses extends Table {
   ];
 }
 
-/// Hidden local layer for sealed vents. Never shown in lenses or exported.
+/// Hidden local layer for legacy sealed vents. Never shown in lenses or
+/// exported, and Phase 1.5 never writes new rows here.
 @DataClassName('SealedVentTextRow')
 class SealedVentTexts extends Table {
   TextColumn get thoughtId => text().references(Thoughts, #id)();
@@ -133,4 +145,15 @@ class AppSettings extends Table {
 
   @override
   Set<Column> get primaryKey => {key};
+}
+
+/// Optional user-chosen cluster names that override inferred labels.
+@DataClassName('ClusterLabelRow')
+class ClusterLabels extends Table {
+  TextColumn get clusterId => text()();
+  TextColumn get label => text()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {clusterId};
 }

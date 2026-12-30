@@ -243,6 +243,14 @@ __marimo__/
 /personal/
 /backups/
 
+# On-device embedding model binaries (fetched locally; never commit)
+assets/models/*.onnx
+assets/models/*.onnx.data
+assets/models/*.model
+assets/models/tokenizer.json
+assets/models/special_tokens_map.json
+assets/models/tokenizer_config.json
+
 # Environment files and secrets (keep only the placeholder example)
 .env
 .env.*
@@ -277,6 +285,9 @@ __pycache__/
 .flutter-plugins
 .flutter-plugins-dependencies
 build/
+# Locally built Android release artifacts (do not commit APK/AAB files for now)
+*.apk
+*.aab
 coverage/
 .pub-cache/
 android/local.properties

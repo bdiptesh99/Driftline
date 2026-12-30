@@ -1,3 +1,4 @@
+import 'emotion.dart';
 import 'vent.dart';
 
 enum ThoughtState {
@@ -40,8 +41,8 @@ enum ThoughtSource {
 
 /// A raw thought joined with its derived inference state and pulse metadata.
 ///
-/// For burned and sealed vents [content] is null, so normal reads never expose
-/// raw vented text.
+/// For released vents [content] is null, so normal reads never expose raw
+/// vented text.
 class Thought {
   const Thought({
     required this.id,
@@ -59,6 +60,9 @@ class Thought {
     required this.inferredTemperature,
     required this.inferenceVersion,
     required this.stateUpdatedAt,
+    this.emotion = RawEmotion.neutral,
+    this.emotionOrigin = EmotionOrigin.inferred,
+    this.emotionConfidence,
     this.pulse,
   });
 
@@ -71,6 +75,9 @@ class Thought {
   final ThoughtSource source;
   final int? temperature;
   final VentMode ventMode;
+  final RawEmotion emotion;
+  final EmotionOrigin emotionOrigin;
+  final double? emotionConfidence;
 
   final ThoughtState state;
   final StateOrigin stateOrigin;
@@ -81,18 +88,14 @@ class Thought {
   final VentPulse? pulse;
 
   bool get isVent => ventMode != VentMode.none;
-  bool get isBurned => ventMode == VentMode.burn;
-  bool get isSealed => ventMode == VentMode.seal;
   bool get isUserState => stateOrigin == StateOrigin.user;
+  bool get isUserEmotion => emotionOrigin == EmotionOrigin.user;
 
   String get displayContent {
     if (content != null) return content!;
-    if (ventMode == VentMode.burn) {
-      final emotion = pulse == null ? 'heavy' : pulse!.emotion;
-      return 'Burned vent · ${emotion.toLowerCase()} pulse';
-    }
-    if (ventMode == VentMode.seal) {
-      return 'Sealed vent · hidden locally';
+    if (isVent) {
+      final pulseEmotion = RawEmotion.tryParse(pulse?.emotion) ?? emotion;
+      return 'Released vent · ${pulseEmotion.label} pulse';
     }
     return '';
   }
@@ -120,6 +123,10 @@ class Thought {
     double? inferredTemperature,
     String? inferenceVersion,
     DateTime? stateUpdatedAt,
+    RawEmotion? emotion,
+    EmotionOrigin? emotionOrigin,
+    double? emotionConfidence,
+    bool clearEmotionConfidence = false,
     VentPulse? pulse,
   }) {
     return Thought(
@@ -132,6 +139,11 @@ class Thought {
       source: source ?? this.source,
       temperature: clearTemperature ? null : (temperature ?? this.temperature),
       ventMode: ventMode ?? this.ventMode,
+      emotion: emotion ?? this.emotion,
+      emotionOrigin: emotionOrigin ?? this.emotionOrigin,
+      emotionConfidence: clearEmotionConfidence
+          ? null
+          : (emotionConfidence ?? this.emotionConfidence),
       state: state ?? this.state,
       stateOrigin: stateOrigin ?? this.stateOrigin,
       stateConfidence: clearStateConfidence

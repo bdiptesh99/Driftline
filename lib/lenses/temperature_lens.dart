@@ -1,4 +1,5 @@
 import '../domain/edge.dart';
+import '../domain/emotion.dart';
 import '../domain/lens_models.dart';
 import '../domain/thought.dart';
 import '../inference/clustering.dart';
@@ -62,14 +63,16 @@ double estimateTemperatureFrom({required ThoughtState state, String? content}) {
   return double.parse(value.clamp(1.0, 5.0).toStringAsFixed(2));
 }
 
-double estimateTemperature(Thought thought) =>
-    estimateTemperatureFrom(state: thought.state, content: thought.content);
+/// Temperature valence comes from the unified raw emotion vocabulary.
+double estimateTemperature(Thought thought) => thought.emotion.valence;
 
 ({double value, String source}) resolveTemperature(Thought thought) {
-  if (thought.temperature != null) {
-    return (value: thought.temperature!.toDouble(), source: 'user');
-  }
-  return (value: estimateTemperature(thought), source: 'inferred');
+  // Phase 1.5 reads the unified emotion valence. Legacy numeric temperature is
+  // migrated/backfilled into emotion + origin and kept only as history.
+  final source = thought.emotionOrigin == EmotionOrigin.user
+      ? 'user'
+      : 'inferred';
+  return (value: thought.emotion.valence, source: source);
 }
 
 TemperatureLens buildTemperature(
@@ -77,6 +80,8 @@ TemperatureLens buildTemperature(
   List<Edge> edges, {
   required DateTime now,
   int days = defaultWindowDays,
+  Map<String, List<double>>? embeddings,
+  Map<String, String>? clusterLabels,
 }) {
   final bounds = windowBounds(now, days);
   final windowThoughts = thoughtsInWindow(thoughts, bounds.start, bounds.end);
@@ -84,6 +89,8 @@ TemperatureLens buildTemperature(
     windowThoughts,
     now: bounds.end,
     windowDays: days,
+    embeddings: embeddings,
+    labelOverrides: clusterLabels,
   );
   final thoughtById = {
     for (final thought in windowThoughts) thought.id: thought,

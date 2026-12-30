@@ -1,35 +1,51 @@
 import 'dart:math' as math;
 
-/// Vent is opt-in and off by default.
+import 'emotion.dart';
+
+/// Vent is opt-in and off by default. Phase 1.5 uses one unified release mode;
+/// legacy `burn`/`seal` wire values decode to [vent] during migration and sync.
 enum VentMode {
   none('none'),
-  burn('burn'),
-  seal('seal');
+  vent('vent');
 
   const VentMode(this.wire);
   final String wire;
 
-  static VentMode fromWire(String value) =>
-      VentMode.values.firstWhere((mode) => mode.wire == value);
+  static VentMode fromWire(String? value) {
+    switch (value) {
+      case 'burn':
+      case 'seal':
+      case 'vent':
+        return VentMode.vent;
+      case 'none':
+      default:
+        return VentMode.none;
+    }
+  }
 }
 
 const List<String> ventEmotionOptions = [
-  'heavy',
   'anxious',
-  'angry',
-  'foggy',
-  'restless',
-  'tender',
+  'frustrated',
+  'drained',
+  'sad',
+  'neutral',
+  'calm',
+  'clear',
+  'energized',
 ];
 
 String ventEmotionLabel(String emotion) {
-  if (emotion.isEmpty) return 'Heavy';
-  return emotion[0].toUpperCase() + emotion.substring(1);
+  final parsed = RawEmotion.tryParse(emotion);
+  if (parsed != null) return parsed.label;
+  if (emotion.trim().isEmpty) return RawEmotion.drained.label;
+  final value = emotion.trim();
+  return value[0].toUpperCase() + value.substring(1);
 }
 
 /// Pulse metadata kept for a vented thought.
 ///
-/// A burned vent stores only this pulse — never the literal text.
+/// A released vent stores only this pulse — never the literal text.
 class VentPulse {
   const VentPulse({
     required this.thoughtId,
@@ -44,7 +60,7 @@ class VentPulse {
   final double intensityBoost;
 }
 
-/// Draft pulse computed in memory before the raw text is discarded or sealed.
+/// Draft pulse computed in memory before the raw text is discarded.
 class VentPulseDraft {
   const VentPulseDraft({required this.emotion, required this.intensityBoost});
 
@@ -71,12 +87,14 @@ const Set<String> _negativeCues = {
   'cannot',
   'unbearable',
   'exhaust',
+  'sad',
+  'lonely',
 };
 
 /// Derives a deterministic pulse from content held only in memory.
 ///
 /// The raw text is never persisted by this function. The caller is expected to
-/// pass only the returned [VentPulseDraft] to a burn flow.
+/// pass only the returned [VentPulseDraft] to a release flow.
 VentPulseDraft deriveVentPulse(String content, {String? emotion}) {
   final text = content.toLowerCase();
   final cueHits = _negativeCues.where(text.contains).length;
@@ -84,36 +102,55 @@ VentPulseDraft deriveVentPulse(String content, {String? emotion}) {
   final intensity =
       (0.35 + 0.10 * math.min(cueHits, 4) + 0.05 * math.min(exclamations, 3))
           .clamp(0.2, 0.95);
-  final resolvedEmotion = (emotion == null || emotion.trim().isEmpty)
-      ? _guessEmotion(text)
-      : emotion.trim().toLowerCase();
+  final resolved =
+      RawEmotion.tryParse(emotion)?.wire ?? _guessEmotion(text).wire;
   return VentPulseDraft(
-    emotion: resolvedEmotion,
+    emotion: resolved,
     intensityBoost: double.parse(intensity.toStringAsFixed(2)),
   );
 }
 
-String _guessEmotion(String lowercaseText) {
+RawEmotion _guessEmotion(String lowercaseText) {
   if (lowercaseText.contains('anxi') ||
       lowercaseText.contains('worr') ||
       lowercaseText.contains('fear') ||
-      lowercaseText.contains('dread')) {
-    return 'anxious';
+      lowercaseText.contains('dread') ||
+      lowercaseText.contains('panic')) {
+    return RawEmotion.anxious;
   }
   if (lowercaseText.contains('angry') ||
       lowercaseText.contains('furious') ||
-      lowercaseText.contains('hate')) {
-    return 'angry';
+      lowercaseText.contains('hate') ||
+      lowercaseText.contains('frustrat') ||
+      lowercaseText.contains('annoy')) {
+    return RawEmotion.frustrated;
+  }
+  if (lowercaseText.contains('sad') ||
+      lowercaseText.contains('lonely') ||
+      lowercaseText.contains('grief') ||
+      lowercaseText.contains('hurt')) {
+    return RawEmotion.sad;
   }
   if (lowercaseText.contains('fog') ||
       lowercaseText.contains('stuck') ||
-      lowercaseText.contains('tired')) {
-    return 'foggy';
+      lowercaseText.contains('tired') ||
+      lowercaseText.contains('drain') ||
+      lowercaseText.contains('exhaust') ||
+      lowercaseText.contains('heavy')) {
+    return RawEmotion.drained;
   }
-  if (lowercaseText.contains('restless') ||
-      lowercaseText.contains('can\'t') ||
-      lowercaseText.contains('cannot')) {
-    return 'restless';
+  if (lowercaseText.contains('calm') ||
+      lowercaseText.contains('steady') ||
+      lowercaseText.contains('peace')) {
+    return RawEmotion.calm;
   }
-  return 'heavy';
+  if (lowercaseText.contains('clear') || lowercaseText.contains('focus')) {
+    return RawEmotion.clear;
+  }
+  if (lowercaseText.contains('excit') ||
+      lowercaseText.contains('energy') ||
+      lowercaseText.contains('energiz')) {
+    return RawEmotion.energized;
+  }
+  return RawEmotion.neutral;
 }

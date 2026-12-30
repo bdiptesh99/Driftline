@@ -10,6 +10,8 @@ GravityLens buildGravity(
   List<Thought> thoughts, {
   required DateTime now,
   int days = defaultWindowDays,
+  Map<String, List<double>>? embeddings,
+  Map<String, String>? clusterLabels,
 }) {
   final bounds = windowBounds(now, days);
   final windowThoughts = thoughtsInWindow(thoughts, bounds.start, bounds.end);
@@ -17,6 +19,8 @@ GravityLens buildGravity(
     windowThoughts,
     now: bounds.end,
     windowDays: days,
+    embeddings: embeddings,
+    labelOverrides: clusterLabels,
   );
   final shown = clustering.clusters.take(maxGravityClusters).toList();
   final hidden = clustering.clusters.skip(maxGravityClusters).toList();
@@ -39,6 +43,7 @@ GravityLens buildGravity(
           recency: cluster.recency,
           brightness: roundTo(0.35 + 0.65 * cluster.recency, 3),
           dominantState: cluster.dominantState,
+          isManualLabel: cluster.isManualLabel,
         ),
     ],
     recurringClusterCount: clustering.clusters.length,

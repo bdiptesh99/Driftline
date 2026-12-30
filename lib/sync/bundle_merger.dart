@@ -2,6 +2,7 @@ import '../data/db/app_database.dart';
 import '../data/repositories/edge_repository.dart';
 import '../data/repositories/thought_repository.dart';
 import '../domain/edge.dart';
+import '../domain/emotion.dart';
 import '../domain/thought.dart';
 import '../domain/vent.dart';
 import '../inference/state_classifier.dart';
@@ -14,6 +15,7 @@ class MergeReport {
   int conflicts = 0;
   int importedPulses = 0;
   int importedUserStates = 0;
+  int importedUserEmotions = 0;
   int insertedEdges = 0;
   int updatedEdges = 0;
   int skippedEdges = 0;
@@ -25,6 +27,7 @@ class MergeReport {
       insertedThoughts +
       importedPulses +
       importedUserStates +
+      importedUserEmotions +
       insertedEdges +
       updatedEdges;
 
@@ -34,6 +37,7 @@ class MergeReport {
     'conflicts': conflicts,
     'imported_pulses': importedPulses,
     'imported_user_states': importedUserStates,
+    'imported_user_emotions': importedUserEmotions,
     'insertededges': insertedEdges,
     'updatededges': updatedEdges,
     'skippededges': skippedEdges,
@@ -58,6 +62,9 @@ class BundleMerger {
     final report = MergeReport()..warnings.addAll(bundle.warnings);
     await db.transaction(() async {
       final localThoughts = await thoughts.listThoughts(includeDeleted: true);
+      final localUpdatedBefore = <String, DateTime>{
+        for (final thought in localThoughts) thought.id: thought.updatedAt,
+      };
       final localById = <String, Thought>{
         for (final thought in localThoughts) thought.id: thought,
       };
@@ -81,6 +88,13 @@ class BundleMerger {
         final current = latestState[state.thoughtId];
         if (current == null || state.updatedAt.isAfter(current.updatedAt)) {
           latestState[state.thoughtId] = state;
+        }
+      }
+      final latestEmotion = <String, BundleEmotionOverride>{};
+      for (final override in bundle.userEmotions) {
+        final current = latestEmotion[override.thoughtId];
+        if (current == null || override.updatedAt.isAfter(current.updatedAt)) {
+          latestEmotion[override.thoughtId] = override;
         }
       }
 
@@ -145,6 +159,9 @@ class BundleMerger {
             createdAt: incoming.createdAt,
             updatedAt: incoming.updatedAt,
             temperature: incoming.temperature,
+            emotion: incoming.emotion,
+            emotionOrigin: incoming.emotionOrigin,
+            emotionConfidence: incoming.emotionConfidence,
             source: ThoughtSource.import,
             isDeleted: incoming.isDeleted,
           );
@@ -158,6 +175,9 @@ class BundleMerger {
             id: incoming.id,
             ventMode: incoming.ventMode,
             pulse: null,
+            emotion: incoming.emotion,
+            emotionOrigin: incoming.emotionOrigin,
+            emotionConfidence: incoming.emotionConfidence,
             state: ThoughtState.spark,
             stateOrigin: StateOrigin.inferred,
             stateConfidence: 0.35,
@@ -200,7 +220,24 @@ class BundleMerger {
           emotion: pulse.emotion,
           intensityBoost: pulse.intensityBoost,
         );
-        if (applied) report.importedPulses++;
+        if (applied) {
+          report.importedPulses++;
+          final refreshed = await thoughts.findThought(
+            targetId,
+            includeDeleted: true,
+          );
+          final pulseEmotion = RawEmotion.tryParse(pulse.emotion);
+          if (refreshed != null &&
+              !refreshed.isUserEmotion &&
+              pulseEmotion != null &&
+              refreshed.emotion != pulseEmotion) {
+            await thoughts.updateInferredEmotion(
+              targetId,
+              pulseEmotion,
+              refreshed.emotionConfidence ?? 0,
+            );
+          }
+        }
       }
 
       // 3. User state overrides: newer user override wins; never import
@@ -223,6 +260,30 @@ class BundleMerger {
           inferenceVersion: state.inferenceVersion,
         );
         if (applied) report.importedUserStates++;
+      }
+
+      // 3b. User emotion overrides: newer user override wins; inferred
+      // emotions are never imported from a bundle override line.
+      for (final override in latestEmotion.values) {
+        final targetId =
+            report.aliases[override.thoughtId] ?? override.thoughtId;
+        final exists =
+            localById.containsKey(targetId) ||
+            await thoughts.findThought(targetId, includeDeleted: true) != null;
+        if (!exists) {
+          report.warnings.add(
+            'Skipped emotion override for unknown thought '
+            '${override.thoughtId}.',
+          );
+          continue;
+        }
+        final applied = await thoughts.importUserEmotionOverride(
+          thoughtId: targetId,
+          emotion: override.emotion,
+          updatedAt: override.updatedAt,
+          existingUpdatedAt: localUpdatedBefore[targetId],
+        );
+        if (applied) report.importedUserEmotions++;
       }
 
       // 4. Edges: upsert by id or (from, to, kind) with sticky decisions.

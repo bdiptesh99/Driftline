@@ -1,6 +1,7 @@
 import 'package:driftline/core/ids.dart';
 import 'package:driftline/core/json.dart';
 import 'package:driftline/domain/edge.dart';
+import 'package:driftline/domain/emotion.dart';
 import 'package:driftline/domain/thought.dart';
 import 'package:driftline/domain/vent.dart';
 import 'package:driftline/inference/edge_rules.dart';
@@ -247,11 +248,11 @@ void main() {
     });
   });
 
-  test('sealed vent hidden layer is separate from raw thoughts', () async {
+  test('released vent stores pulse only and never literal text', () async {
     final env = TestEnv();
     addTearDown(env.close);
-    final sealed = await env.thoughts.insertSealedVent(
-      content: 'Hidden sealed words.',
+    const secret = 'Hidden released vent words zephyr.';
+    final released = await env.thoughts.insertReleasedVent(
       pulse: const VentPulseDraft(emotion: 'heavy', intensityBoost: 0.5),
       state: ThoughtState.spark,
       stateConfidence: 0.35,
@@ -259,13 +260,55 @@ void main() {
       inferenceVersion: inferenceVersion,
       createdAt: fixedNow,
     );
-    final row = await (env.db.select(
-      env.db.sealedVentTexts,
-    )..where((s) => s.thoughtId.equals(sealed.id))).getSingle();
-    expect(row.sealedContent, 'Hidden sealed words.');
-    expect((await env.db.select(env.db.thoughts).getSingle()).content, isNull);
-    final rawThought = await env.thoughts.getThought(sealed.id);
-    expect(rawThought.content, isNull);
-    expect(rawThought.isSealed, isTrue);
+    expect(released.content, isNull);
+    expect(released.contentHash, isNull);
+    expect(released.isVent, isTrue);
+    expect(released.ventMode, VentMode.vent);
+    expect(released.pulse?.emotion, 'drained');
+    expect(released.emotion, RawEmotion.drained);
+    expect(await env.db.select(env.db.sealedVentTexts).get(), isEmpty);
+    final dump = await dumpDatabase(env.db);
+    expect(dump, isNot(contains(secret)));
+    expect(dump, isNot(contains('zephyr')));
   });
+
+  test(
+    'emotion override is user-owned and inference cannot overwrite it',
+    () async {
+      final env = TestEnv();
+      addTearDown(env.close);
+      final thought = await env.inference.captureThought(
+        content: 'I feel calm and steady today.',
+        emotion: 'anxious',
+      );
+      expect(thought.emotion, RawEmotion.anxious);
+      expect(thought.emotionOrigin, EmotionOrigin.user);
+      expect(thought.emotionConfidence, isNull);
+
+      final overwritten = await env.thoughts.updateInferredEmotion(
+        thought.id,
+        RawEmotion.calm,
+        0.9,
+      );
+      expect(overwritten.emotion, RawEmotion.anxious);
+      expect(overwritten.emotionOrigin, EmotionOrigin.user);
+      final refreshed = await env.inference.refreshEmotion(thought.id);
+      expect(refreshed.emotion, RawEmotion.anxious);
+    },
+  );
+
+  test(
+    'cluster labels persist as manual overrides and clear cleanly',
+    () async {
+      final env = TestEnv();
+      addTearDown(env.close);
+      expect(await env.thoughts.clusterLabelOverrides(), isEmpty);
+      await env.thoughts.setClusterLabel('c-abc', 'Work loop', now: fixedNow);
+      expect(await env.thoughts.clusterLabelOverrides(), {
+        'c-abc': 'Work loop',
+      });
+      await env.thoughts.clearClusterLabel('c-abc');
+      expect(await env.thoughts.clusterLabelOverrides(), isEmpty);
+    },
+  );
 }

@@ -203,6 +203,50 @@ class _SettingsDialogState extends State<SettingsDialog> {
                       ),
                     ),
                     const SizedBox(height: 14),
+                    Container(
+                      key: const ValueKey('settings-engine-info'),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: DriftColors.surfaceRaised.withValues(alpha: 0.5),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: DriftColors.outline),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'On-device inference engine',
+                            style: theme.textTheme.titleSmall,
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Engine: ${widget.app.inference.engineLabel}',
+                            key: const ValueKey('settings-engine-label'),
+                            style: theme.textTheme.bodySmall,
+                          ),
+                          Text(
+                            'Model: ${widget.app.inference.modelName}',
+                            key: const ValueKey('settings-model-label'),
+                            style: theme.textTheme.bodySmall,
+                          ),
+                          Text(
+                            'Embedding version: '
+                            '${widget.app.inference.embeddingVersion}',
+                            key: const ValueKey('settings-version-label'),
+                            style: theme.textTheme.bodySmall,
+                          ),
+                          if (widget.app.inference.fallbackReason != null) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              widget.app.inference.fallbackReason!,
+                              key: const ValueKey('settings-fallback-reason'),
+                              style: theme.textTheme.labelSmall,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
                     Text(
                       'Where your thoughts live',
                       style: theme.textTheme.titleSmall,
@@ -226,9 +270,9 @@ class _SettingsDialogState extends State<SettingsDialog> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Raw thoughts, vent pulses, your state choices, and edges '
-                      'as JSONL. Derived inference, sealed words, and burned '
-                      'words are never included.',
+                      'Raw thoughts, emotions, vent pulses, your state '
+                      'choices, and edges as JSONL. Derived inference and '
+                      'released vent words are never included.',
                       style: theme.textTheme.bodySmall,
                     ),
                     const SizedBox(height: 10),

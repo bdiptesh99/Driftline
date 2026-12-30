@@ -134,6 +134,8 @@ class _LensPanelState extends State<LensPanel> {
                           focusedClusterId: focusedCluster,
                           onFocusCluster: _controller.focusCluster,
                           onInspect: widget.onInspect,
+                          onRenameCluster: app.renameCluster,
+                          onResetClusterLabel: app.clearClusterLabel,
                         ),
                 LensKind.trajectory =>
                   app.trajectory == null

@@ -175,7 +175,7 @@ class TrajectoryView extends StatelessWidget {
                 ],
               ),
             Text(
-              'solid = accepted · dotted = suggested',
+              'solid = accepted · dotted = suggested · ring = released pulse',
               style: theme.textTheme.labelSmall,
             ),
           ],
@@ -411,6 +411,28 @@ class _TrajectoryPainter extends CustomPainter {
       for (final point in thread.points) {
         final position = geometry.positions[point.thoughtId];
         if (position == null) continue;
+        if (point.isVent) {
+          // Released pulses render as subtle textless warm rings.
+          canvas.drawCircle(
+            position,
+            9,
+            Paint()..color = DriftColors.warm.withValues(alpha: 0.14),
+          );
+          canvas.drawCircle(
+            position,
+            5.4,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.4
+              ..color = DriftColors.warm.withValues(alpha: 0.85),
+          );
+          canvas.drawCircle(
+            position,
+            1.7,
+            Paint()..color = DriftColors.warm.withValues(alpha: 0.9),
+          );
+          continue;
+        }
         final color = stateColor(point.state);
         final glow = Paint()..color = color.withValues(alpha: 0.22);
         canvas.drawCircle(

@@ -39,10 +39,18 @@ class DerivedDao {
     required List<ThoughtEmbeddingsCompanion> rows,
   }) async {
     await db.transaction(() async {
+      // Replace the active model's rows and drop obsolete derived embeddings
+      // from older model names/versions so re-embedding stays bounded.
       await (db.delete(db.thoughtEmbeddings)..where(
             (e) =>
                 e.modelName.equals(modelName) &
                 e.embeddingVersion.equals(embeddingVersion),
+          ))
+          .go();
+      await (db.delete(db.thoughtEmbeddings)..where(
+            (e) =>
+                e.modelName.equals(modelName).not() |
+                e.embeddingVersion.equals(embeddingVersion).not(),
           ))
           .go();
       if (rows.isNotEmpty) {
@@ -51,6 +59,39 @@ class DerivedDao {
         });
       }
     });
+  }
+
+  Future<void> upsertEmbeddings(List<ThoughtEmbeddingsCompanion> rows) async {
+    if (rows.isEmpty) return;
+    await db.batch((batch) {
+      batch.insertAll(
+        db.thoughtEmbeddings,
+        rows,
+        mode: InsertMode.insertOrReplace,
+      );
+    });
+  }
+
+  Future<void> deleteOtherEmbeddings({
+    required String modelName,
+    required String embeddingVersion,
+  }) async {
+    await (db.delete(db.thoughtEmbeddings)..where(
+          (e) =>
+              e.modelName.equals(modelName).not() |
+              e.embeddingVersion.equals(embeddingVersion).not(),
+        ))
+        .go();
+  }
+
+  Future<void> deleteEmbeddingsForThoughtIds(
+    Iterable<String> thoughtIds,
+  ) async {
+    final ids = thoughtIds.toList();
+    if (ids.isEmpty) return;
+    await (db.delete(
+      db.thoughtEmbeddings,
+    )..where((e) => e.thoughtId.isIn(ids))).go();
   }
 
   Future<List<ThoughtEmbeddingRow>> listEmbeddings({
