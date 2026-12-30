@@ -14,6 +14,82 @@ enum ThoughtState {
 
   static ThoughtState fromWire(String value) =>
       ThoughtState.values.firstWhere((state) => state.wire == value);
+
+  static ThoughtState? tryParse(String? value) {
+    if (value == null) return null;
+    for (final state in ThoughtState.values) {
+      if (state.wire == value) return state;
+    }
+    return null;
+  }
+}
+
+enum ReviewStatus {
+  unreviewed('unreviewed'),
+  reviewed('reviewed');
+
+  const ReviewStatus(this.wire);
+  final String wire;
+
+  static ReviewStatus fromWire(String? value) => ReviewStatus.values.firstWhere(
+    (status) => status.wire == value,
+    orElse: () => ReviewStatus.unreviewed,
+  );
+}
+
+enum ParkStatus {
+  none('none'),
+  parked('parked'),
+  archivedFaded('archived_faded'),
+  promoted('promoted');
+
+  const ParkStatus(this.wire);
+  final String wire;
+
+  static ParkStatus fromWire(String? value) => ParkStatus.values.firstWhere(
+    (status) => status.wire == value,
+    orElse: () => ParkStatus.none,
+  );
+}
+
+enum LookbackOutcome {
+  faded('faded'),
+  stillActive('still_active'),
+  resolved('resolved');
+
+  const LookbackOutcome(this.wire);
+  final String wire;
+
+  static LookbackOutcome fromWire(String value) =>
+      LookbackOutcome.values.firstWhere((outcome) => outcome.wire == value);
+}
+
+/// A 7-day snooze/dismissal for one cluster loop.
+class LoopSnooze {
+  const LoopSnooze({
+    required this.clusterKey,
+    required this.snoozedUntil,
+    required this.updatedAt,
+  });
+
+  final String clusterKey;
+  final DateTime snoozedUntil;
+  final DateTime updatedAt;
+}
+
+/// A 7-day lookback check-in for a cluster or thought.
+class LookbackCheckIn {
+  const LookbackCheckIn({
+    required this.id,
+    required this.targetId,
+    required this.outcome,
+    required this.checkedAt,
+  });
+
+  final String id;
+  final String targetId;
+  final LookbackOutcome outcome;
+  final DateTime checkedAt;
 }
 
 enum StateOrigin {
@@ -64,6 +140,14 @@ class Thought {
     this.emotionOrigin = EmotionOrigin.inferred,
     this.emotionConfidence,
     this.pulse,
+    this.inferredEmotion,
+    this.inferredState,
+    this.userEmotion,
+    this.userState,
+    this.reviewedAt,
+    this.reviewStatus = ReviewStatus.unreviewed,
+    this.parkedUntil,
+    this.parkStatus = ParkStatus.none,
   });
 
   final String id;
@@ -86,6 +170,20 @@ class Thought {
   final String inferenceVersion;
   final DateTime? stateUpdatedAt;
   final VentPulse? pulse;
+
+  /// Blind-until-reviewed algorithmic guesses (never user choices).
+  final RawEmotion? inferredEmotion;
+  final ThoughtState? inferredState;
+
+  /// Authoritative user choices from a blind review, if reviewed.
+  final RawEmotion? userEmotion;
+  final ThoughtState? userState;
+  final DateTime? reviewedAt;
+  final ReviewStatus reviewStatus;
+
+  /// Park lifecycle.
+  final DateTime? parkedUntil;
+  final ParkStatus parkStatus;
 
   bool get isVent => ventMode != VentMode.none;
   bool get isUserState => stateOrigin == StateOrigin.user;
@@ -128,6 +226,20 @@ class Thought {
     double? emotionConfidence,
     bool clearEmotionConfidence = false,
     VentPulse? pulse,
+    RawEmotion? inferredEmotion,
+    bool clearInferredEmotion = false,
+    ThoughtState? inferredState,
+    bool clearInferredState = false,
+    RawEmotion? userEmotion,
+    bool clearUserEmotion = false,
+    ThoughtState? userState,
+    bool clearUserState = false,
+    DateTime? reviewedAt,
+    bool clearReviewedAt = false,
+    ReviewStatus? reviewStatus,
+    DateTime? parkedUntil,
+    bool clearParkedUntil = false,
+    ParkStatus? parkStatus,
   }) {
     return Thought(
       id: id,
@@ -153,6 +265,18 @@ class Thought {
       inferenceVersion: inferenceVersion ?? this.inferenceVersion,
       stateUpdatedAt: stateUpdatedAt ?? this.stateUpdatedAt,
       pulse: pulse ?? this.pulse,
+      inferredEmotion: clearInferredEmotion
+          ? null
+          : (inferredEmotion ?? this.inferredEmotion),
+      inferredState: clearInferredState
+          ? null
+          : (inferredState ?? this.inferredState),
+      userEmotion: clearUserEmotion ? null : (userEmotion ?? this.userEmotion),
+      userState: clearUserState ? null : (userState ?? this.userState),
+      reviewedAt: clearReviewedAt ? null : (reviewedAt ?? this.reviewedAt),
+      reviewStatus: reviewStatus ?? this.reviewStatus,
+      parkedUntil: clearParkedUntil ? null : (parkedUntil ?? this.parkedUntil),
+      parkStatus: parkStatus ?? this.parkStatus,
     );
   }
 }

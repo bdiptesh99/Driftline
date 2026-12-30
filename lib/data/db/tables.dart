@@ -24,6 +24,22 @@ class Thoughts extends Table {
   TextColumn get emotionOrigin => text().nullable()();
   RealColumn get emotionConfidence => real().nullable()();
 
+  /// Blind-until-reviewed algorithmic guesses, kept separate from the
+  /// authoritative user choices below. Inference may refresh these only.
+  TextColumn get inferredEmotion => text().nullable()();
+  TextColumn get inferredState => text().nullable()();
+
+  /// Authoritative user choices, set only by an explicit blind review.
+  TextColumn get userEmotion => text().nullable()();
+  TextColumn get userState => text().nullable()();
+  DateTimeColumn get reviewedAt => dateTime().nullable()();
+  TextColumn get reviewStatus =>
+      text().withDefault(const Constant('unreviewed'))();
+
+  /// Park lifecycle: `none` | `parked` | `archived_faded` | `promoted`.
+  DateTimeColumn get parkedUntil => dateTime().nullable()();
+  TextColumn get parkStatus => text().withDefault(const Constant('none'))();
+
   @override
   Set<Column> get primaryKey => {id};
 
@@ -35,6 +51,16 @@ class Thoughts extends Table {
         "('anxious', 'frustrated', 'drained', 'sad', 'neutral', 'calm', 'clear', 'energized'))",
     'CHECK (emotion_origin IS NULL OR emotion_origin IN '
         "('inferred', 'user_override'))",
+    'CHECK (inferred_emotion IS NULL OR inferred_emotion IN '
+        "('anxious', 'frustrated', 'drained', 'sad', 'neutral', 'calm', 'clear', 'energized'))",
+    'CHECK (user_emotion IS NULL OR user_emotion IN '
+        "('anxious', 'frustrated', 'drained', 'sad', 'neutral', 'calm', 'clear', 'energized'))",
+    "CHECK (inferred_state IS NULL OR inferred_state IN "
+        "('spark', 'tension', 'anchor', 'decision'))",
+    "CHECK (user_state IS NULL OR user_state IN "
+        "('spark', 'tension', 'anchor', 'decision'))",
+    "CHECK (review_status IN ('unreviewed', 'reviewed'))",
+    "CHECK (park_status IN ('none', 'parked', 'archived_faded', 'promoted'))",
   ];
 }
 
@@ -156,4 +182,33 @@ class ClusterLabels extends Table {
 
   @override
   Set<Column> get primaryKey => {clusterId};
+}
+
+/// 7-day snooze/dismissal per cluster loop. One row per `cluster_key`;
+/// re-saving replaces the previous snooze.
+@DataClassName('LoopSnoozeRow')
+class LoopSnoozes extends Table {
+  TextColumn get clusterKey => text()();
+  DateTimeColumn get snoozedUntil => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {clusterKey};
+}
+
+/// 7-day lookback check-in for a cluster or thought (`target_id`).
+@DataClassName('LookbackCheckInRow')
+class LookbackCheckIns extends Table {
+  TextColumn get id => text()();
+  TextColumn get targetId => text()();
+  TextColumn get outcome => text()();
+  DateTimeColumn get checkedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+
+  @override
+  List<String> get customConstraints => [
+    "CHECK (outcome IN ('faded', 'still_active', 'resolved'))",
+  ];
 }

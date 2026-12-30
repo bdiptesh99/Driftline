@@ -39,8 +39,30 @@ Thought thoughtFromRows({
             emotion: pulse.emotion,
             intensityBoost: pulse.intensityBoost,
           ),
+    inferredEmotion: RawEmotion.tryParse(row.inferredEmotion),
+    inferredState: ThoughtState.tryParse(row.inferredState),
+    userEmotion: RawEmotion.tryParse(row.userEmotion),
+    userState: ThoughtState.tryParse(row.userState),
+    reviewedAt: row.reviewedAt?.toUtc(),
+    reviewStatus: ReviewStatus.fromWire(row.reviewStatus),
+    parkedUntil: row.parkedUntil?.toUtc(),
+    parkStatus: ParkStatus.fromWire(row.parkStatus),
   );
 }
+
+LoopSnooze loopSnoozeFromRow(LoopSnoozeRow row) => LoopSnooze(
+  clusterKey: row.clusterKey,
+  snoozedUntil: row.snoozedUntil.toUtc(),
+  updatedAt: row.updatedAt.toUtc(),
+);
+
+LookbackCheckIn lookbackCheckInFromRow(LookbackCheckInRow row) =>
+    LookbackCheckIn(
+      id: row.id,
+      targetId: row.targetId,
+      outcome: LookbackOutcome.fromWire(row.outcome),
+      checkedAt: row.checkedAt.toUtc(),
+    );
 
 Edge edgeFromRow(EdgeRow row) {
   return Edge(

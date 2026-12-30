@@ -1,4 +1,4 @@
-import 'package:drift/drift.dart';
+﻿import 'package:drift/drift.dart';
 
 import '../../core/clock.dart';
 import '../../core/ids.dart';
@@ -120,6 +120,10 @@ class ThoughtRepository {
           emotion: Value(resolvedEmotion.wire),
           emotionOrigin: Value(resolvedOrigin.wire),
           emotionConfidence: Value(emotionConfidence),
+          inferredEmotion: Value(resolvedEmotion.wire),
+          inferredState: Value(state.wire),
+          reviewStatus: const Value('unreviewed'),
+          parkStatus: const Value('none'),
         ),
       );
       await _derived.insertDerived(
@@ -179,6 +183,10 @@ class ThoughtRepository {
           emotion: Value(resolvedEmotion.wire),
           emotionOrigin: Value(emotionOrigin.wire),
           emotionConfidence: Value(emotionConfidence),
+          inferredEmotion: Value(resolvedEmotion.wire),
+          inferredState: Value(state.wire),
+          reviewStatus: const Value('unreviewed'),
+          parkStatus: const Value('none'),
         ),
       );
       await _thoughts.insertPulse(
@@ -251,6 +259,10 @@ class ThoughtRepository {
           emotion: Value(resolvedEmotion.wire),
           emotionOrigin: Value(emotionOrigin.wire),
           emotionConfidence: Value(emotionConfidence),
+          inferredEmotion: Value(resolvedEmotion.wire),
+          inferredState: Value(state.wire),
+          reviewStatus: const Value('unreviewed'),
+          parkStatus: const Value('none'),
         ),
       );
       if (pulse != null) {
@@ -476,6 +488,235 @@ class ThoughtRepository {
       ),
     );
     return true;
+  }
+
+  /// Blind review: records the user's authoritative emotion/state in
+  /// `user_*` (unconditionally overriding inference), marks the thought
+  /// `reviewed`, and mirrors the choice into the legacy emotion/derived
+  /// fields so existing reads stay consistent. Inference never touches
+  /// `user_*`. Vents stay ephemeral â€” they have no text to review.
+  Future<Thought> saveBlindReview(
+    String id, {
+    RawEmotion? emotion,
+    ThoughtState? state,
+    DateTime? now,
+  }) async {
+    if (emotion == null && state == null) {
+      throw ArgumentError('saveBlindReview requires emotion and/or state');
+    }
+    final timestamp = ensureUtc(now ?? clock.now());
+    await db.transaction(() async {
+      final row = await _thoughts.findThought(id);
+      if (row == null) throw ThoughtNotFound(id);
+      await _thoughts.updateThought(
+        id,
+        ThoughtsCompanion(
+          userEmotion: emotion == null
+              ? const Value.absent()
+              : Value(emotion.wire),
+          userState: state == null ? const Value.absent() : Value(state.wire),
+          reviewedAt: Value(timestamp),
+          reviewStatus: const Value('reviewed'),
+          updatedAt: Value(timestamp),
+          emotion: emotion == null ? const Value.absent() : Value(emotion.wire),
+          emotionOrigin: emotion == null
+              ? const Value.absent()
+              : Value(EmotionOrigin.user.wire),
+          emotionConfidence: emotion == null
+              ? const Value.absent()
+              : const Value(null),
+        ),
+      );
+      if (state != null) {
+        final existing = await _derived.findDerived(id);
+        if (existing == null) {
+          await _derived.insertDerived(
+            ThoughtDerivedCompanion.insert(
+              thoughtId: id,
+              state: state.wire,
+              stateOrigin: StateOrigin.user.wire,
+              inferenceVersion: 'v0-rules-1',
+              updatedAt: timestamp,
+            ),
+          );
+        } else {
+          await _derived.updateDerived(
+            id,
+            ThoughtDerivedCompanion(
+              state: Value(state.wire),
+              stateOrigin: Value(StateOrigin.user.wire),
+              stateConfidence: const Value(null),
+              updatedAt: Value(timestamp),
+            ),
+          );
+        }
+      }
+    });
+    return getThought(id, includeDeleted: true);
+  }
+
+  /// Parks a thought until [parkedUntil] without deleting or reviewing it.
+  Future<Thought> parkThought(
+    String id, {
+    required DateTime parkedUntil,
+    DateTime? now,
+  }) async {
+    final timestamp = ensureUtc(now ?? clock.now());
+    await _updateParkLifecycle(
+      id,
+      ThoughtsCompanion(
+        parkStatus: Value(ParkStatus.parked.wire),
+        parkedUntil: Value(ensureUtc(parkedUntil)),
+        updatedAt: Value(timestamp),
+      ),
+    );
+    return getThought(id, includeDeleted: true);
+  }
+
+  /// Marks a parked/faded thought as archived. Clears any park deadline.
+  Future<Thought> markArchivedFaded(String id, {DateTime? now}) async {
+    final timestamp = ensureUtc(now ?? clock.now());
+    await _updateParkLifecycle(
+      id,
+      ThoughtsCompanion(
+        parkStatus: Value(ParkStatus.archivedFaded.wire),
+        parkedUntil: const Value(null),
+        updatedAt: Value(timestamp),
+      ),
+    );
+    return getThought(id, includeDeleted: true);
+  }
+
+  /// Promotes a thought back into active review: `promoted` and
+  /// `review_status` resets to `unreviewed` so it can be reviewed again.
+  Future<Thought> promoteThought(String id, {DateTime? now}) async {
+    final timestamp = ensureUtc(now ?? clock.now());
+    await _updateParkLifecycle(
+      id,
+      ThoughtsCompanion(
+        parkStatus: Value(ParkStatus.promoted.wire),
+        parkedUntil: const Value(null),
+        reviewStatus: const Value('unreviewed'),
+        updatedAt: Value(timestamp),
+      ),
+    );
+    return getThought(id, includeDeleted: true);
+  }
+
+  Future<void> _updateParkLifecycle(
+    String id,
+    ThoughtsCompanion companion,
+  ) async {
+    final row = await _thoughts.findThought(id);
+    if (row == null) throw ThoughtNotFound(id);
+    await _thoughts.updateThought(id, companion);
+  }
+
+  /// Saves (upserts) a 7-day loop snooze for [clusterKey]. Defaults to
+  /// 7 days from [now] (or the clock) when [snoozedUntil] is omitted.
+  Future<LoopSnooze> saveLoopSnooze({
+    required String clusterKey,
+    DateTime? snoozedUntil,
+    DateTime? now,
+  }) async {
+    final key = clusterKey.trim();
+    if (key.isEmpty) {
+      throw ArgumentError.value(clusterKey, 'clusterKey', 'must not be empty');
+    }
+    final timestamp = ensureUtc(now ?? clock.now());
+    final until = ensureUtc(
+      snoozedUntil ?? timestamp.add(const Duration(days: 7)),
+    );
+    await db
+        .into(db.loopSnoozes)
+        .insertOnConflictUpdate(
+          LoopSnoozesCompanion.insert(
+            clusterKey: key,
+            snoozedUntil: until,
+            updatedAt: timestamp,
+          ),
+        );
+    return LoopSnooze(
+      clusterKey: key,
+      snoozedUntil: until,
+      updatedAt: timestamp,
+    );
+  }
+
+  Future<LoopSnooze?> getLoopSnooze(String clusterKey) async {
+    final row = await (db.select(
+      db.loopSnoozes,
+    )..where((s) => s.clusterKey.equals(clusterKey))).getSingleOrNull();
+    return row == null ? null : loopSnoozeFromRow(row);
+  }
+
+  /// All snoozes ordered by deadline, optionally only those still active
+  /// at [now] (or the clock).
+  Future<List<LoopSnooze>> listLoopSnoozes({
+    bool activeOnly = false,
+    DateTime? now,
+  }) async {
+    final query = db.select(db.loopSnoozes)
+      ..orderBy([(s) => OrderingTerm.asc(s.snoozedUntil)]);
+    if (activeOnly) {
+      query.where(
+        (s) => s.snoozedUntil.isBiggerThanValue(ensureUtc(now ?? clock.now())),
+      );
+    }
+    final rows = await query.get();
+    return [for (final row in rows) loopSnoozeFromRow(row)];
+  }
+
+  Future<void> clearLoopSnooze(String clusterKey) async {
+    await (db.delete(
+      db.loopSnoozes,
+    )..where((s) => s.clusterKey.equals(clusterKey))).go();
+  }
+
+  /// Records a 7-day lookback check-in for a cluster or thought.
+  Future<LookbackCheckIn> saveLookbackCheckIn({
+    required String targetId,
+    required LookbackOutcome outcome,
+    DateTime? checkedAt,
+  }) async {
+    final timestamp = ensureUtc(checkedAt ?? clock.now());
+    final checkIn = LookbackCheckIn(
+      id: newUuid(),
+      targetId: targetId,
+      outcome: outcome,
+      checkedAt: timestamp,
+    );
+    await db
+        .into(db.lookbackCheckIns)
+        .insert(
+          LookbackCheckInsCompanion.insert(
+            id: checkIn.id,
+            targetId: targetId,
+            outcome: outcome.wire,
+            checkedAt: timestamp,
+          ),
+        );
+    return checkIn;
+  }
+
+  /// Check-ins for [targetId] (all targets when omitted), oldest first.
+  Future<List<LookbackCheckIn>> getLookbackCheckIns({String? targetId}) async {
+    final query = db.select(db.lookbackCheckIns)
+      ..orderBy([
+        (c) => OrderingTerm.asc(c.checkedAt),
+        (c) => OrderingTerm.asc(c.id),
+      ]);
+    if (targetId != null) {
+      query.where((c) => c.targetId.equals(targetId));
+    }
+    final rows = await query.get();
+    return [for (final row in rows) lookbackCheckInFromRow(row)];
+  }
+
+  Future<LookbackCheckIn?> latestLookbackCheckIn(String targetId) async {
+    final checkIns = await getLookbackCheckIns(targetId: targetId);
+    if (checkIns.isEmpty) return null;
+    return checkIns.last;
   }
 
   Future<void> softDeleteThought(String id, {DateTime? now}) async {

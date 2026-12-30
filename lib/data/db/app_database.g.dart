@@ -143,6 +143,96 @@ class $ThoughtsTable extends Thoughts
         type: DriftSqlType.double,
         requiredDuringInsert: false,
       );
+  static const VerificationMeta _inferredEmotionMeta = const VerificationMeta(
+    'inferredEmotion',
+  );
+  @override
+  late final GeneratedColumn<String> inferredEmotion = GeneratedColumn<String>(
+    'inferred_emotion',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _inferredStateMeta = const VerificationMeta(
+    'inferredState',
+  );
+  @override
+  late final GeneratedColumn<String> inferredState = GeneratedColumn<String>(
+    'inferred_state',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _userEmotionMeta = const VerificationMeta(
+    'userEmotion',
+  );
+  @override
+  late final GeneratedColumn<String> userEmotion = GeneratedColumn<String>(
+    'user_emotion',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _userStateMeta = const VerificationMeta(
+    'userState',
+  );
+  @override
+  late final GeneratedColumn<String> userState = GeneratedColumn<String>(
+    'user_state',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _reviewedAtMeta = const VerificationMeta(
+    'reviewedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> reviewedAt = GeneratedColumn<DateTime>(
+    'reviewed_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _reviewStatusMeta = const VerificationMeta(
+    'reviewStatus',
+  );
+  @override
+  late final GeneratedColumn<String> reviewStatus = GeneratedColumn<String>(
+    'review_status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('unreviewed'),
+  );
+  static const VerificationMeta _parkedUntilMeta = const VerificationMeta(
+    'parkedUntil',
+  );
+  @override
+  late final GeneratedColumn<DateTime> parkedUntil = GeneratedColumn<DateTime>(
+    'parked_until',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _parkStatusMeta = const VerificationMeta(
+    'parkStatus',
+  );
+  @override
+  late final GeneratedColumn<String> parkStatus = GeneratedColumn<String>(
+    'park_status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('none'),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -157,6 +247,14 @@ class $ThoughtsTable extends Thoughts
     emotion,
     emotionOrigin,
     emotionConfidence,
+    inferredEmotion,
+    inferredState,
+    userEmotion,
+    userState,
+    reviewedAt,
+    reviewStatus,
+    parkedUntil,
+    parkStatus,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -259,6 +357,69 @@ class $ThoughtsTable extends Thoughts
         ),
       );
     }
+    if (data.containsKey('inferred_emotion')) {
+      context.handle(
+        _inferredEmotionMeta,
+        inferredEmotion.isAcceptableOrUnknown(
+          data['inferred_emotion']!,
+          _inferredEmotionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('inferred_state')) {
+      context.handle(
+        _inferredStateMeta,
+        inferredState.isAcceptableOrUnknown(
+          data['inferred_state']!,
+          _inferredStateMeta,
+        ),
+      );
+    }
+    if (data.containsKey('user_emotion')) {
+      context.handle(
+        _userEmotionMeta,
+        userEmotion.isAcceptableOrUnknown(
+          data['user_emotion']!,
+          _userEmotionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('user_state')) {
+      context.handle(
+        _userStateMeta,
+        userState.isAcceptableOrUnknown(data['user_state']!, _userStateMeta),
+      );
+    }
+    if (data.containsKey('reviewed_at')) {
+      context.handle(
+        _reviewedAtMeta,
+        reviewedAt.isAcceptableOrUnknown(data['reviewed_at']!, _reviewedAtMeta),
+      );
+    }
+    if (data.containsKey('review_status')) {
+      context.handle(
+        _reviewStatusMeta,
+        reviewStatus.isAcceptableOrUnknown(
+          data['review_status']!,
+          _reviewStatusMeta,
+        ),
+      );
+    }
+    if (data.containsKey('parked_until')) {
+      context.handle(
+        _parkedUntilMeta,
+        parkedUntil.isAcceptableOrUnknown(
+          data['parked_until']!,
+          _parkedUntilMeta,
+        ),
+      );
+    }
+    if (data.containsKey('park_status')) {
+      context.handle(
+        _parkStatusMeta,
+        parkStatus.isAcceptableOrUnknown(data['park_status']!, _parkStatusMeta),
+      );
+    }
     return context;
   }
 
@@ -316,6 +477,38 @@ class $ThoughtsTable extends Thoughts
         DriftSqlType.double,
         data['${effectivePrefix}emotion_confidence'],
       ),
+      inferredEmotion: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}inferred_emotion'],
+      ),
+      inferredState: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}inferred_state'],
+      ),
+      userEmotion: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}user_emotion'],
+      ),
+      userState: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}user_state'],
+      ),
+      reviewedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}reviewed_at'],
+      ),
+      reviewStatus: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}review_status'],
+      )!,
+      parkedUntil: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}parked_until'],
+      ),
+      parkStatus: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}park_status'],
+      )!,
     );
   }
 
@@ -342,6 +535,21 @@ class ThoughtRow extends DataClass implements Insertable<ThoughtRow> {
   /// `inferred` or `user_override`; user overrides are never overwritten.
   final String? emotionOrigin;
   final double? emotionConfidence;
+
+  /// Blind-until-reviewed algorithmic guesses, kept separate from the
+  /// authoritative user choices below. Inference may refresh these only.
+  final String? inferredEmotion;
+  final String? inferredState;
+
+  /// Authoritative user choices, set only by an explicit blind review.
+  final String? userEmotion;
+  final String? userState;
+  final DateTime? reviewedAt;
+  final String reviewStatus;
+
+  /// Park lifecycle: `none` | `parked` | `archived_faded` | `promoted`.
+  final DateTime? parkedUntil;
+  final String parkStatus;
   const ThoughtRow({
     required this.id,
     this.content,
@@ -355,6 +563,14 @@ class ThoughtRow extends DataClass implements Insertable<ThoughtRow> {
     this.emotion,
     this.emotionOrigin,
     this.emotionConfidence,
+    this.inferredEmotion,
+    this.inferredState,
+    this.userEmotion,
+    this.userState,
+    this.reviewedAt,
+    required this.reviewStatus,
+    this.parkedUntil,
+    required this.parkStatus,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -383,6 +599,26 @@ class ThoughtRow extends DataClass implements Insertable<ThoughtRow> {
     if (!nullToAbsent || emotionConfidence != null) {
       map['emotion_confidence'] = Variable<double>(emotionConfidence);
     }
+    if (!nullToAbsent || inferredEmotion != null) {
+      map['inferred_emotion'] = Variable<String>(inferredEmotion);
+    }
+    if (!nullToAbsent || inferredState != null) {
+      map['inferred_state'] = Variable<String>(inferredState);
+    }
+    if (!nullToAbsent || userEmotion != null) {
+      map['user_emotion'] = Variable<String>(userEmotion);
+    }
+    if (!nullToAbsent || userState != null) {
+      map['user_state'] = Variable<String>(userState);
+    }
+    if (!nullToAbsent || reviewedAt != null) {
+      map['reviewed_at'] = Variable<DateTime>(reviewedAt);
+    }
+    map['review_status'] = Variable<String>(reviewStatus);
+    if (!nullToAbsent || parkedUntil != null) {
+      map['parked_until'] = Variable<DateTime>(parkedUntil);
+    }
+    map['park_status'] = Variable<String>(parkStatus);
     return map;
   }
 
@@ -412,6 +648,26 @@ class ThoughtRow extends DataClass implements Insertable<ThoughtRow> {
       emotionConfidence: emotionConfidence == null && nullToAbsent
           ? const Value.absent()
           : Value(emotionConfidence),
+      inferredEmotion: inferredEmotion == null && nullToAbsent
+          ? const Value.absent()
+          : Value(inferredEmotion),
+      inferredState: inferredState == null && nullToAbsent
+          ? const Value.absent()
+          : Value(inferredState),
+      userEmotion: userEmotion == null && nullToAbsent
+          ? const Value.absent()
+          : Value(userEmotion),
+      userState: userState == null && nullToAbsent
+          ? const Value.absent()
+          : Value(userState),
+      reviewedAt: reviewedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(reviewedAt),
+      reviewStatus: Value(reviewStatus),
+      parkedUntil: parkedUntil == null && nullToAbsent
+          ? const Value.absent()
+          : Value(parkedUntil),
+      parkStatus: Value(parkStatus),
     );
   }
 
@@ -435,6 +691,14 @@ class ThoughtRow extends DataClass implements Insertable<ThoughtRow> {
       emotionConfidence: serializer.fromJson<double?>(
         json['emotionConfidence'],
       ),
+      inferredEmotion: serializer.fromJson<String?>(json['inferredEmotion']),
+      inferredState: serializer.fromJson<String?>(json['inferredState']),
+      userEmotion: serializer.fromJson<String?>(json['userEmotion']),
+      userState: serializer.fromJson<String?>(json['userState']),
+      reviewedAt: serializer.fromJson<DateTime?>(json['reviewedAt']),
+      reviewStatus: serializer.fromJson<String>(json['reviewStatus']),
+      parkedUntil: serializer.fromJson<DateTime?>(json['parkedUntil']),
+      parkStatus: serializer.fromJson<String>(json['parkStatus']),
     );
   }
   @override
@@ -453,6 +717,14 @@ class ThoughtRow extends DataClass implements Insertable<ThoughtRow> {
       'emotion': serializer.toJson<String?>(emotion),
       'emotionOrigin': serializer.toJson<String?>(emotionOrigin),
       'emotionConfidence': serializer.toJson<double?>(emotionConfidence),
+      'inferredEmotion': serializer.toJson<String?>(inferredEmotion),
+      'inferredState': serializer.toJson<String?>(inferredState),
+      'userEmotion': serializer.toJson<String?>(userEmotion),
+      'userState': serializer.toJson<String?>(userState),
+      'reviewedAt': serializer.toJson<DateTime?>(reviewedAt),
+      'reviewStatus': serializer.toJson<String>(reviewStatus),
+      'parkedUntil': serializer.toJson<DateTime?>(parkedUntil),
+      'parkStatus': serializer.toJson<String>(parkStatus),
     };
   }
 
@@ -469,6 +741,14 @@ class ThoughtRow extends DataClass implements Insertable<ThoughtRow> {
     Value<String?> emotion = const Value.absent(),
     Value<String?> emotionOrigin = const Value.absent(),
     Value<double?> emotionConfidence = const Value.absent(),
+    Value<String?> inferredEmotion = const Value.absent(),
+    Value<String?> inferredState = const Value.absent(),
+    Value<String?> userEmotion = const Value.absent(),
+    Value<String?> userState = const Value.absent(),
+    Value<DateTime?> reviewedAt = const Value.absent(),
+    String? reviewStatus,
+    Value<DateTime?> parkedUntil = const Value.absent(),
+    String? parkStatus,
   }) => ThoughtRow(
     id: id ?? this.id,
     content: content.present ? content.value : this.content,
@@ -486,6 +766,18 @@ class ThoughtRow extends DataClass implements Insertable<ThoughtRow> {
     emotionConfidence: emotionConfidence.present
         ? emotionConfidence.value
         : this.emotionConfidence,
+    inferredEmotion: inferredEmotion.present
+        ? inferredEmotion.value
+        : this.inferredEmotion,
+    inferredState: inferredState.present
+        ? inferredState.value
+        : this.inferredState,
+    userEmotion: userEmotion.present ? userEmotion.value : this.userEmotion,
+    userState: userState.present ? userState.value : this.userState,
+    reviewedAt: reviewedAt.present ? reviewedAt.value : this.reviewedAt,
+    reviewStatus: reviewStatus ?? this.reviewStatus,
+    parkedUntil: parkedUntil.present ? parkedUntil.value : this.parkedUntil,
+    parkStatus: parkStatus ?? this.parkStatus,
   );
   ThoughtRow copyWithCompanion(ThoughtsCompanion data) {
     return ThoughtRow(
@@ -509,6 +801,28 @@ class ThoughtRow extends DataClass implements Insertable<ThoughtRow> {
       emotionConfidence: data.emotionConfidence.present
           ? data.emotionConfidence.value
           : this.emotionConfidence,
+      inferredEmotion: data.inferredEmotion.present
+          ? data.inferredEmotion.value
+          : this.inferredEmotion,
+      inferredState: data.inferredState.present
+          ? data.inferredState.value
+          : this.inferredState,
+      userEmotion: data.userEmotion.present
+          ? data.userEmotion.value
+          : this.userEmotion,
+      userState: data.userState.present ? data.userState.value : this.userState,
+      reviewedAt: data.reviewedAt.present
+          ? data.reviewedAt.value
+          : this.reviewedAt,
+      reviewStatus: data.reviewStatus.present
+          ? data.reviewStatus.value
+          : this.reviewStatus,
+      parkedUntil: data.parkedUntil.present
+          ? data.parkedUntil.value
+          : this.parkedUntil,
+      parkStatus: data.parkStatus.present
+          ? data.parkStatus.value
+          : this.parkStatus,
     );
   }
 
@@ -526,7 +840,15 @@ class ThoughtRow extends DataClass implements Insertable<ThoughtRow> {
           ..write('ventMode: $ventMode, ')
           ..write('emotion: $emotion, ')
           ..write('emotionOrigin: $emotionOrigin, ')
-          ..write('emotionConfidence: $emotionConfidence')
+          ..write('emotionConfidence: $emotionConfidence, ')
+          ..write('inferredEmotion: $inferredEmotion, ')
+          ..write('inferredState: $inferredState, ')
+          ..write('userEmotion: $userEmotion, ')
+          ..write('userState: $userState, ')
+          ..write('reviewedAt: $reviewedAt, ')
+          ..write('reviewStatus: $reviewStatus, ')
+          ..write('parkedUntil: $parkedUntil, ')
+          ..write('parkStatus: $parkStatus')
           ..write(')'))
         .toString();
   }
@@ -545,6 +867,14 @@ class ThoughtRow extends DataClass implements Insertable<ThoughtRow> {
     emotion,
     emotionOrigin,
     emotionConfidence,
+    inferredEmotion,
+    inferredState,
+    userEmotion,
+    userState,
+    reviewedAt,
+    reviewStatus,
+    parkedUntil,
+    parkStatus,
   );
   @override
   bool operator ==(Object other) =>
@@ -561,7 +891,15 @@ class ThoughtRow extends DataClass implements Insertable<ThoughtRow> {
           other.ventMode == this.ventMode &&
           other.emotion == this.emotion &&
           other.emotionOrigin == this.emotionOrigin &&
-          other.emotionConfidence == this.emotionConfidence);
+          other.emotionConfidence == this.emotionConfidence &&
+          other.inferredEmotion == this.inferredEmotion &&
+          other.inferredState == this.inferredState &&
+          other.userEmotion == this.userEmotion &&
+          other.userState == this.userState &&
+          other.reviewedAt == this.reviewedAt &&
+          other.reviewStatus == this.reviewStatus &&
+          other.parkedUntil == this.parkedUntil &&
+          other.parkStatus == this.parkStatus);
 }
 
 class ThoughtsCompanion extends UpdateCompanion<ThoughtRow> {
@@ -577,6 +915,14 @@ class ThoughtsCompanion extends UpdateCompanion<ThoughtRow> {
   final Value<String?> emotion;
   final Value<String?> emotionOrigin;
   final Value<double?> emotionConfidence;
+  final Value<String?> inferredEmotion;
+  final Value<String?> inferredState;
+  final Value<String?> userEmotion;
+  final Value<String?> userState;
+  final Value<DateTime?> reviewedAt;
+  final Value<String> reviewStatus;
+  final Value<DateTime?> parkedUntil;
+  final Value<String> parkStatus;
   final Value<int> rowid;
   const ThoughtsCompanion({
     this.id = const Value.absent(),
@@ -591,6 +937,14 @@ class ThoughtsCompanion extends UpdateCompanion<ThoughtRow> {
     this.emotion = const Value.absent(),
     this.emotionOrigin = const Value.absent(),
     this.emotionConfidence = const Value.absent(),
+    this.inferredEmotion = const Value.absent(),
+    this.inferredState = const Value.absent(),
+    this.userEmotion = const Value.absent(),
+    this.userState = const Value.absent(),
+    this.reviewedAt = const Value.absent(),
+    this.reviewStatus = const Value.absent(),
+    this.parkedUntil = const Value.absent(),
+    this.parkStatus = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ThoughtsCompanion.insert({
@@ -606,6 +960,14 @@ class ThoughtsCompanion extends UpdateCompanion<ThoughtRow> {
     this.emotion = const Value.absent(),
     this.emotionOrigin = const Value.absent(),
     this.emotionConfidence = const Value.absent(),
+    this.inferredEmotion = const Value.absent(),
+    this.inferredState = const Value.absent(),
+    this.userEmotion = const Value.absent(),
+    this.userState = const Value.absent(),
+    this.reviewedAt = const Value.absent(),
+    this.reviewStatus = const Value.absent(),
+    this.parkedUntil = const Value.absent(),
+    this.parkStatus = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        createdAt = Value(createdAt),
@@ -624,6 +986,14 @@ class ThoughtsCompanion extends UpdateCompanion<ThoughtRow> {
     Expression<String>? emotion,
     Expression<String>? emotionOrigin,
     Expression<double>? emotionConfidence,
+    Expression<String>? inferredEmotion,
+    Expression<String>? inferredState,
+    Expression<String>? userEmotion,
+    Expression<String>? userState,
+    Expression<DateTime>? reviewedAt,
+    Expression<String>? reviewStatus,
+    Expression<DateTime>? parkedUntil,
+    Expression<String>? parkStatus,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -639,6 +1009,14 @@ class ThoughtsCompanion extends UpdateCompanion<ThoughtRow> {
       if (emotion != null) 'emotion': emotion,
       if (emotionOrigin != null) 'emotion_origin': emotionOrigin,
       if (emotionConfidence != null) 'emotion_confidence': emotionConfidence,
+      if (inferredEmotion != null) 'inferred_emotion': inferredEmotion,
+      if (inferredState != null) 'inferred_state': inferredState,
+      if (userEmotion != null) 'user_emotion': userEmotion,
+      if (userState != null) 'user_state': userState,
+      if (reviewedAt != null) 'reviewed_at': reviewedAt,
+      if (reviewStatus != null) 'review_status': reviewStatus,
+      if (parkedUntil != null) 'parked_until': parkedUntil,
+      if (parkStatus != null) 'park_status': parkStatus,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -656,6 +1034,14 @@ class ThoughtsCompanion extends UpdateCompanion<ThoughtRow> {
     Value<String?>? emotion,
     Value<String?>? emotionOrigin,
     Value<double?>? emotionConfidence,
+    Value<String?>? inferredEmotion,
+    Value<String?>? inferredState,
+    Value<String?>? userEmotion,
+    Value<String?>? userState,
+    Value<DateTime?>? reviewedAt,
+    Value<String>? reviewStatus,
+    Value<DateTime?>? parkedUntil,
+    Value<String>? parkStatus,
     Value<int>? rowid,
   }) {
     return ThoughtsCompanion(
@@ -671,6 +1057,14 @@ class ThoughtsCompanion extends UpdateCompanion<ThoughtRow> {
       emotion: emotion ?? this.emotion,
       emotionOrigin: emotionOrigin ?? this.emotionOrigin,
       emotionConfidence: emotionConfidence ?? this.emotionConfidence,
+      inferredEmotion: inferredEmotion ?? this.inferredEmotion,
+      inferredState: inferredState ?? this.inferredState,
+      userEmotion: userEmotion ?? this.userEmotion,
+      userState: userState ?? this.userState,
+      reviewedAt: reviewedAt ?? this.reviewedAt,
+      reviewStatus: reviewStatus ?? this.reviewStatus,
+      parkedUntil: parkedUntil ?? this.parkedUntil,
+      parkStatus: parkStatus ?? this.parkStatus,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -714,6 +1108,30 @@ class ThoughtsCompanion extends UpdateCompanion<ThoughtRow> {
     if (emotionConfidence.present) {
       map['emotion_confidence'] = Variable<double>(emotionConfidence.value);
     }
+    if (inferredEmotion.present) {
+      map['inferred_emotion'] = Variable<String>(inferredEmotion.value);
+    }
+    if (inferredState.present) {
+      map['inferred_state'] = Variable<String>(inferredState.value);
+    }
+    if (userEmotion.present) {
+      map['user_emotion'] = Variable<String>(userEmotion.value);
+    }
+    if (userState.present) {
+      map['user_state'] = Variable<String>(userState.value);
+    }
+    if (reviewedAt.present) {
+      map['reviewed_at'] = Variable<DateTime>(reviewedAt.value);
+    }
+    if (reviewStatus.present) {
+      map['review_status'] = Variable<String>(reviewStatus.value);
+    }
+    if (parkedUntil.present) {
+      map['parked_until'] = Variable<DateTime>(parkedUntil.value);
+    }
+    if (parkStatus.present) {
+      map['park_status'] = Variable<String>(parkStatus.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -735,6 +1153,14 @@ class ThoughtsCompanion extends UpdateCompanion<ThoughtRow> {
           ..write('emotion: $emotion, ')
           ..write('emotionOrigin: $emotionOrigin, ')
           ..write('emotionConfidence: $emotionConfidence, ')
+          ..write('inferredEmotion: $inferredEmotion, ')
+          ..write('inferredState: $inferredState, ')
+          ..write('userEmotion: $userEmotion, ')
+          ..write('userState: $userState, ')
+          ..write('reviewedAt: $reviewedAt, ')
+          ..write('reviewStatus: $reviewStatus, ')
+          ..write('parkedUntil: $parkedUntil, ')
+          ..write('parkStatus: $parkStatus, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3638,6 +4064,593 @@ class ClusterLabelsCompanion extends UpdateCompanion<ClusterLabelRow> {
   }
 }
 
+class $LoopSnoozesTable extends LoopSnoozes
+    with TableInfo<$LoopSnoozesTable, LoopSnoozeRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LoopSnoozesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _clusterKeyMeta = const VerificationMeta(
+    'clusterKey',
+  );
+  @override
+  late final GeneratedColumn<String> clusterKey = GeneratedColumn<String>(
+    'cluster_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _snoozedUntilMeta = const VerificationMeta(
+    'snoozedUntil',
+  );
+  @override
+  late final GeneratedColumn<DateTime> snoozedUntil = GeneratedColumn<DateTime>(
+    'snoozed_until',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [clusterKey, snoozedUntil, updatedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'loop_snoozes';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LoopSnoozeRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('cluster_key')) {
+      context.handle(
+        _clusterKeyMeta,
+        clusterKey.isAcceptableOrUnknown(data['cluster_key']!, _clusterKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_clusterKeyMeta);
+    }
+    if (data.containsKey('snoozed_until')) {
+      context.handle(
+        _snoozedUntilMeta,
+        snoozedUntil.isAcceptableOrUnknown(
+          data['snoozed_until']!,
+          _snoozedUntilMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_snoozedUntilMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {clusterKey};
+  @override
+  LoopSnoozeRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LoopSnoozeRow(
+      clusterKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cluster_key'],
+      )!,
+      snoozedUntil: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}snoozed_until'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $LoopSnoozesTable createAlias(String alias) {
+    return $LoopSnoozesTable(attachedDatabase, alias);
+  }
+}
+
+class LoopSnoozeRow extends DataClass implements Insertable<LoopSnoozeRow> {
+  final String clusterKey;
+  final DateTime snoozedUntil;
+  final DateTime updatedAt;
+  const LoopSnoozeRow({
+    required this.clusterKey,
+    required this.snoozedUntil,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['cluster_key'] = Variable<String>(clusterKey);
+    map['snoozed_until'] = Variable<DateTime>(snoozedUntil);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  LoopSnoozesCompanion toCompanion(bool nullToAbsent) {
+    return LoopSnoozesCompanion(
+      clusterKey: Value(clusterKey),
+      snoozedUntil: Value(snoozedUntil),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory LoopSnoozeRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LoopSnoozeRow(
+      clusterKey: serializer.fromJson<String>(json['clusterKey']),
+      snoozedUntil: serializer.fromJson<DateTime>(json['snoozedUntil']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'clusterKey': serializer.toJson<String>(clusterKey),
+      'snoozedUntil': serializer.toJson<DateTime>(snoozedUntil),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  LoopSnoozeRow copyWith({
+    String? clusterKey,
+    DateTime? snoozedUntil,
+    DateTime? updatedAt,
+  }) => LoopSnoozeRow(
+    clusterKey: clusterKey ?? this.clusterKey,
+    snoozedUntil: snoozedUntil ?? this.snoozedUntil,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  LoopSnoozeRow copyWithCompanion(LoopSnoozesCompanion data) {
+    return LoopSnoozeRow(
+      clusterKey: data.clusterKey.present
+          ? data.clusterKey.value
+          : this.clusterKey,
+      snoozedUntil: data.snoozedUntil.present
+          ? data.snoozedUntil.value
+          : this.snoozedUntil,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LoopSnoozeRow(')
+          ..write('clusterKey: $clusterKey, ')
+          ..write('snoozedUntil: $snoozedUntil, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(clusterKey, snoozedUntil, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LoopSnoozeRow &&
+          other.clusterKey == this.clusterKey &&
+          other.snoozedUntil == this.snoozedUntil &&
+          other.updatedAt == this.updatedAt);
+}
+
+class LoopSnoozesCompanion extends UpdateCompanion<LoopSnoozeRow> {
+  final Value<String> clusterKey;
+  final Value<DateTime> snoozedUntil;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const LoopSnoozesCompanion({
+    this.clusterKey = const Value.absent(),
+    this.snoozedUntil = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LoopSnoozesCompanion.insert({
+    required String clusterKey,
+    required DateTime snoozedUntil,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : clusterKey = Value(clusterKey),
+       snoozedUntil = Value(snoozedUntil),
+       updatedAt = Value(updatedAt);
+  static Insertable<LoopSnoozeRow> custom({
+    Expression<String>? clusterKey,
+    Expression<DateTime>? snoozedUntil,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (clusterKey != null) 'cluster_key': clusterKey,
+      if (snoozedUntil != null) 'snoozed_until': snoozedUntil,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LoopSnoozesCompanion copyWith({
+    Value<String>? clusterKey,
+    Value<DateTime>? snoozedUntil,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return LoopSnoozesCompanion(
+      clusterKey: clusterKey ?? this.clusterKey,
+      snoozedUntil: snoozedUntil ?? this.snoozedUntil,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (clusterKey.present) {
+      map['cluster_key'] = Variable<String>(clusterKey.value);
+    }
+    if (snoozedUntil.present) {
+      map['snoozed_until'] = Variable<DateTime>(snoozedUntil.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LoopSnoozesCompanion(')
+          ..write('clusterKey: $clusterKey, ')
+          ..write('snoozedUntil: $snoozedUntil, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $LookbackCheckInsTable extends LookbackCheckIns
+    with TableInfo<$LookbackCheckInsTable, LookbackCheckInRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LookbackCheckInsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _targetIdMeta = const VerificationMeta(
+    'targetId',
+  );
+  @override
+  late final GeneratedColumn<String> targetId = GeneratedColumn<String>(
+    'target_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _outcomeMeta = const VerificationMeta(
+    'outcome',
+  );
+  @override
+  late final GeneratedColumn<String> outcome = GeneratedColumn<String>(
+    'outcome',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _checkedAtMeta = const VerificationMeta(
+    'checkedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> checkedAt = GeneratedColumn<DateTime>(
+    'checked_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, targetId, outcome, checkedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'lookback_check_ins';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LookbackCheckInRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('target_id')) {
+      context.handle(
+        _targetIdMeta,
+        targetId.isAcceptableOrUnknown(data['target_id']!, _targetIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_targetIdMeta);
+    }
+    if (data.containsKey('outcome')) {
+      context.handle(
+        _outcomeMeta,
+        outcome.isAcceptableOrUnknown(data['outcome']!, _outcomeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_outcomeMeta);
+    }
+    if (data.containsKey('checked_at')) {
+      context.handle(
+        _checkedAtMeta,
+        checkedAt.isAcceptableOrUnknown(data['checked_at']!, _checkedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_checkedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  LookbackCheckInRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LookbackCheckInRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      targetId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}target_id'],
+      )!,
+      outcome: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}outcome'],
+      )!,
+      checkedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}checked_at'],
+      )!,
+    );
+  }
+
+  @override
+  $LookbackCheckInsTable createAlias(String alias) {
+    return $LookbackCheckInsTable(attachedDatabase, alias);
+  }
+}
+
+class LookbackCheckInRow extends DataClass
+    implements Insertable<LookbackCheckInRow> {
+  final String id;
+  final String targetId;
+  final String outcome;
+  final DateTime checkedAt;
+  const LookbackCheckInRow({
+    required this.id,
+    required this.targetId,
+    required this.outcome,
+    required this.checkedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['target_id'] = Variable<String>(targetId);
+    map['outcome'] = Variable<String>(outcome);
+    map['checked_at'] = Variable<DateTime>(checkedAt);
+    return map;
+  }
+
+  LookbackCheckInsCompanion toCompanion(bool nullToAbsent) {
+    return LookbackCheckInsCompanion(
+      id: Value(id),
+      targetId: Value(targetId),
+      outcome: Value(outcome),
+      checkedAt: Value(checkedAt),
+    );
+  }
+
+  factory LookbackCheckInRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LookbackCheckInRow(
+      id: serializer.fromJson<String>(json['id']),
+      targetId: serializer.fromJson<String>(json['targetId']),
+      outcome: serializer.fromJson<String>(json['outcome']),
+      checkedAt: serializer.fromJson<DateTime>(json['checkedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'targetId': serializer.toJson<String>(targetId),
+      'outcome': serializer.toJson<String>(outcome),
+      'checkedAt': serializer.toJson<DateTime>(checkedAt),
+    };
+  }
+
+  LookbackCheckInRow copyWith({
+    String? id,
+    String? targetId,
+    String? outcome,
+    DateTime? checkedAt,
+  }) => LookbackCheckInRow(
+    id: id ?? this.id,
+    targetId: targetId ?? this.targetId,
+    outcome: outcome ?? this.outcome,
+    checkedAt: checkedAt ?? this.checkedAt,
+  );
+  LookbackCheckInRow copyWithCompanion(LookbackCheckInsCompanion data) {
+    return LookbackCheckInRow(
+      id: data.id.present ? data.id.value : this.id,
+      targetId: data.targetId.present ? data.targetId.value : this.targetId,
+      outcome: data.outcome.present ? data.outcome.value : this.outcome,
+      checkedAt: data.checkedAt.present ? data.checkedAt.value : this.checkedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LookbackCheckInRow(')
+          ..write('id: $id, ')
+          ..write('targetId: $targetId, ')
+          ..write('outcome: $outcome, ')
+          ..write('checkedAt: $checkedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, targetId, outcome, checkedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LookbackCheckInRow &&
+          other.id == this.id &&
+          other.targetId == this.targetId &&
+          other.outcome == this.outcome &&
+          other.checkedAt == this.checkedAt);
+}
+
+class LookbackCheckInsCompanion extends UpdateCompanion<LookbackCheckInRow> {
+  final Value<String> id;
+  final Value<String> targetId;
+  final Value<String> outcome;
+  final Value<DateTime> checkedAt;
+  final Value<int> rowid;
+  const LookbackCheckInsCompanion({
+    this.id = const Value.absent(),
+    this.targetId = const Value.absent(),
+    this.outcome = const Value.absent(),
+    this.checkedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LookbackCheckInsCompanion.insert({
+    required String id,
+    required String targetId,
+    required String outcome,
+    required DateTime checkedAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       targetId = Value(targetId),
+       outcome = Value(outcome),
+       checkedAt = Value(checkedAt);
+  static Insertable<LookbackCheckInRow> custom({
+    Expression<String>? id,
+    Expression<String>? targetId,
+    Expression<String>? outcome,
+    Expression<DateTime>? checkedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (targetId != null) 'target_id': targetId,
+      if (outcome != null) 'outcome': outcome,
+      if (checkedAt != null) 'checked_at': checkedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LookbackCheckInsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? targetId,
+    Value<String>? outcome,
+    Value<DateTime>? checkedAt,
+    Value<int>? rowid,
+  }) {
+    return LookbackCheckInsCompanion(
+      id: id ?? this.id,
+      targetId: targetId ?? this.targetId,
+      outcome: outcome ?? this.outcome,
+      checkedAt: checkedAt ?? this.checkedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (targetId.present) {
+      map['target_id'] = Variable<String>(targetId.value);
+    }
+    if (outcome.present) {
+      map['outcome'] = Variable<String>(outcome.value);
+    }
+    if (checkedAt.present) {
+      map['checked_at'] = Variable<DateTime>(checkedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LookbackCheckInsCompanion(')
+          ..write('id: $id, ')
+          ..write('targetId: $targetId, ')
+          ..write('outcome: $outcome, ')
+          ..write('checkedAt: $checkedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -3652,6 +4665,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $EdgesTable edges = $EdgesTable(this);
   late final $AppSettingsTable appSettings = $AppSettingsTable(this);
   late final $ClusterLabelsTable clusterLabels = $ClusterLabelsTable(this);
+  late final $LoopSnoozesTable loopSnoozes = $LoopSnoozesTable(this);
+  late final $LookbackCheckInsTable lookbackCheckIns = $LookbackCheckInsTable(
+    this,
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -3665,6 +4682,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     edges,
     appSettings,
     clusterLabels,
+    loopSnoozes,
+    lookbackCheckIns,
   ];
 }
 
@@ -3681,6 +4700,14 @@ typedef $$ThoughtsTableCreateCompanionBuilder = ThoughtsCompanion Function({
   Value<String?> emotion,
   Value<String?> emotionOrigin,
   Value<double?> emotionConfidence,
+  Value<String?> inferredEmotion,
+  Value<String?> inferredState,
+  Value<String?> userEmotion,
+  Value<String?> userState,
+  Value<DateTime?> reviewedAt,
+  Value<String> reviewStatus,
+  Value<DateTime?> parkedUntil,
+  Value<String> parkStatus,
   Value<int> rowid,
 });
 typedef $$ThoughtsTableUpdateCompanionBuilder = ThoughtsCompanion Function({
@@ -3696,6 +4723,14 @@ typedef $$ThoughtsTableUpdateCompanionBuilder = ThoughtsCompanion Function({
   Value<String?> emotion,
   Value<String?> emotionOrigin,
   Value<double?> emotionConfidence,
+  Value<String?> inferredEmotion,
+  Value<String?> inferredState,
+  Value<String?> userEmotion,
+  Value<String?> userState,
+  Value<DateTime?> reviewedAt,
+  Value<String> reviewStatus,
+  Value<DateTime?> parkedUntil,
+  Value<String> parkStatus,
   Value<int> rowid,
 });
 
@@ -3885,6 +4920,46 @@ class $$ThoughtsTableFilterComposer
 
   ColumnFilters<double> get emotionConfidence => $composableBuilder(
     column: $table.emotionConfidence,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get inferredEmotion => $composableBuilder(
+    column: $table.inferredEmotion,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get inferredState => $composableBuilder(
+    column: $table.inferredState,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get userEmotion => $composableBuilder(
+    column: $table.userEmotion,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get userState => $composableBuilder(
+    column: $table.userState,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get reviewedAt => $composableBuilder(
+    column: $table.reviewedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get reviewStatus => $composableBuilder(
+    column: $table.reviewStatus,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get parkedUntil => $composableBuilder(
+    column: $table.parkedUntil,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get parkStatus => $composableBuilder(
+    column: $table.parkStatus,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4107,6 +5182,46 @@ class $$ThoughtsTableOrderingComposer
     column: $table.emotionConfidence,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get inferredEmotion => $composableBuilder(
+    column: $table.inferredEmotion,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get inferredState => $composableBuilder(
+    column: $table.inferredState,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get userEmotion => $composableBuilder(
+    column: $table.userEmotion,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get userState => $composableBuilder(
+    column: $table.userState,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get reviewedAt => $composableBuilder(
+    column: $table.reviewedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get reviewStatus => $composableBuilder(
+    column: $table.reviewStatus,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get parkedUntil => $composableBuilder(
+    column: $table.parkedUntil,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get parkStatus => $composableBuilder(
+    column: $table.parkStatus,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$ThoughtsTableAnnotationComposer
@@ -4159,6 +5274,44 @@ class $$ThoughtsTableAnnotationComposer
 
   GeneratedColumn<double> get emotionConfidence => $composableBuilder(
     column: $table.emotionConfidence,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get inferredEmotion => $composableBuilder(
+    column: $table.inferredEmotion,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get inferredState => $composableBuilder(
+    column: $table.inferredState,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get userEmotion => $composableBuilder(
+    column: $table.userEmotion,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get userState =>
+      $composableBuilder(column: $table.userState, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get reviewedAt => $composableBuilder(
+    column: $table.reviewedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get reviewStatus => $composableBuilder(
+    column: $table.reviewStatus,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get parkedUntil => $composableBuilder(
+    column: $table.parkedUntil,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get parkStatus => $composableBuilder(
+    column: $table.parkStatus,
     builder: (column) => column,
   );
 
@@ -4361,6 +5514,14 @@ class $$ThoughtsTableTableManager
                 Value<String?> emotion = const Value.absent(),
                 Value<String?> emotionOrigin = const Value.absent(),
                 Value<double?> emotionConfidence = const Value.absent(),
+                Value<String?> inferredEmotion = const Value.absent(),
+                Value<String?> inferredState = const Value.absent(),
+                Value<String?> userEmotion = const Value.absent(),
+                Value<String?> userState = const Value.absent(),
+                Value<DateTime?> reviewedAt = const Value.absent(),
+                Value<String> reviewStatus = const Value.absent(),
+                Value<DateTime?> parkedUntil = const Value.absent(),
+                Value<String> parkStatus = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ThoughtsCompanion(
                 id: id,
@@ -4375,6 +5536,14 @@ class $$ThoughtsTableTableManager
                 emotion: emotion,
                 emotionOrigin: emotionOrigin,
                 emotionConfidence: emotionConfidence,
+                inferredEmotion: inferredEmotion,
+                inferredState: inferredState,
+                userEmotion: userEmotion,
+                userState: userState,
+                reviewedAt: reviewedAt,
+                reviewStatus: reviewStatus,
+                parkedUntil: parkedUntil,
+                parkStatus: parkStatus,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -4391,6 +5560,14 @@ class $$ThoughtsTableTableManager
                 Value<String?> emotion = const Value.absent(),
                 Value<String?> emotionOrigin = const Value.absent(),
                 Value<double?> emotionConfidence = const Value.absent(),
+                Value<String?> inferredEmotion = const Value.absent(),
+                Value<String?> inferredState = const Value.absent(),
+                Value<String?> userEmotion = const Value.absent(),
+                Value<String?> userState = const Value.absent(),
+                Value<DateTime?> reviewedAt = const Value.absent(),
+                Value<String> reviewStatus = const Value.absent(),
+                Value<DateTime?> parkedUntil = const Value.absent(),
+                Value<String> parkStatus = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ThoughtsCompanion.insert(
                 id: id,
@@ -4405,6 +5582,14 @@ class $$ThoughtsTableTableManager
                 emotion: emotion,
                 emotionOrigin: emotionOrigin,
                 emotionConfidence: emotionConfidence,
+                inferredEmotion: inferredEmotion,
+                inferredState: inferredState,
+                userEmotion: userEmotion,
+                userState: userState,
+                reviewedAt: reviewedAt,
+                reviewStatus: reviewStatus,
+                parkedUntil: parkedUntil,
+                parkStatus: parkStatus,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -6811,6 +7996,383 @@ typedef $$ClusterLabelsTableProcessedTableManager =
       ClusterLabelRow,
       PrefetchHooks Function()
     >;
+typedef $$LoopSnoozesTableCreateCompanionBuilder =
+    LoopSnoozesCompanion Function({
+      required String clusterKey,
+      required DateTime snoozedUntil,
+      required DateTime updatedAt,
+      Value<int> rowid,
+    });
+typedef $$LoopSnoozesTableUpdateCompanionBuilder =
+    LoopSnoozesCompanion Function({
+      Value<String> clusterKey,
+      Value<DateTime> snoozedUntil,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$LoopSnoozesTableFilterComposer
+    extends Composer<_$AppDatabase, $LoopSnoozesTable> {
+  $$LoopSnoozesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get clusterKey => $composableBuilder(
+    column: $table.clusterKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get snoozedUntil => $composableBuilder(
+    column: $table.snoozedUntil,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$LoopSnoozesTableOrderingComposer
+    extends Composer<_$AppDatabase, $LoopSnoozesTable> {
+  $$LoopSnoozesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get clusterKey => $composableBuilder(
+    column: $table.clusterKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get snoozedUntil => $composableBuilder(
+    column: $table.snoozedUntil,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$LoopSnoozesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $LoopSnoozesTable> {
+  $$LoopSnoozesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get clusterKey => $composableBuilder(
+    column: $table.clusterKey,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get snoozedUntil => $composableBuilder(
+    column: $table.snoozedUntil,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$LoopSnoozesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $LoopSnoozesTable,
+          LoopSnoozeRow,
+          $$LoopSnoozesTableFilterComposer,
+          $$LoopSnoozesTableOrderingComposer,
+          $$LoopSnoozesTableAnnotationComposer,
+          $$LoopSnoozesTableCreateCompanionBuilder,
+          $$LoopSnoozesTableUpdateCompanionBuilder,
+          (
+            LoopSnoozeRow,
+            BaseReferences<_$AppDatabase, $LoopSnoozesTable, LoopSnoozeRow>,
+          ),
+          LoopSnoozeRow,
+          PrefetchHooks Function()
+        > {
+  $$LoopSnoozesTableTableManager(_$AppDatabase db, $LoopSnoozesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LoopSnoozesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$LoopSnoozesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$LoopSnoozesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> clusterKey = const Value.absent(),
+                Value<DateTime> snoozedUntil = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LoopSnoozesCompanion(
+                clusterKey: clusterKey,
+                snoozedUntil: snoozedUntil,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String clusterKey,
+                required DateTime snoozedUntil,
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => LoopSnoozesCompanion.insert(
+                clusterKey: clusterKey,
+                snoozedUntil: snoozedUntil,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$LoopSnoozesTable, LoopSnoozeRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $LoopSnoozesTable,
+                    LoopSnoozeRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$LoopSnoozesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $LoopSnoozesTable,
+      LoopSnoozeRow,
+      $$LoopSnoozesTableFilterComposer,
+      $$LoopSnoozesTableOrderingComposer,
+      $$LoopSnoozesTableAnnotationComposer,
+      $$LoopSnoozesTableCreateCompanionBuilder,
+      $$LoopSnoozesTableUpdateCompanionBuilder,
+      (
+        LoopSnoozeRow,
+        BaseReferences<_$AppDatabase, $LoopSnoozesTable, LoopSnoozeRow>,
+      ),
+      LoopSnoozeRow,
+      PrefetchHooks Function()
+    >;
+typedef $$LookbackCheckInsTableCreateCompanionBuilder =
+    LookbackCheckInsCompanion Function({
+      required String id,
+      required String targetId,
+      required String outcome,
+      required DateTime checkedAt,
+      Value<int> rowid,
+    });
+typedef $$LookbackCheckInsTableUpdateCompanionBuilder =
+    LookbackCheckInsCompanion Function({
+      Value<String> id,
+      Value<String> targetId,
+      Value<String> outcome,
+      Value<DateTime> checkedAt,
+      Value<int> rowid,
+    });
+
+class $$LookbackCheckInsTableFilterComposer
+    extends Composer<_$AppDatabase, $LookbackCheckInsTable> {
+  $$LookbackCheckInsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get targetId => $composableBuilder(
+    column: $table.targetId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get outcome => $composableBuilder(
+    column: $table.outcome,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get checkedAt => $composableBuilder(
+    column: $table.checkedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$LookbackCheckInsTableOrderingComposer
+    extends Composer<_$AppDatabase, $LookbackCheckInsTable> {
+  $$LookbackCheckInsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get targetId => $composableBuilder(
+    column: $table.targetId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get outcome => $composableBuilder(
+    column: $table.outcome,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get checkedAt => $composableBuilder(
+    column: $table.checkedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$LookbackCheckInsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $LookbackCheckInsTable> {
+  $$LookbackCheckInsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get targetId =>
+      $composableBuilder(column: $table.targetId, builder: (column) => column);
+
+  GeneratedColumn<String> get outcome =>
+      $composableBuilder(column: $table.outcome, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get checkedAt =>
+      $composableBuilder(column: $table.checkedAt, builder: (column) => column);
+}
+
+class $$LookbackCheckInsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $LookbackCheckInsTable,
+          LookbackCheckInRow,
+          $$LookbackCheckInsTableFilterComposer,
+          $$LookbackCheckInsTableOrderingComposer,
+          $$LookbackCheckInsTableAnnotationComposer,
+          $$LookbackCheckInsTableCreateCompanionBuilder,
+          $$LookbackCheckInsTableUpdateCompanionBuilder,
+          (
+            LookbackCheckInRow,
+            BaseReferences<
+              _$AppDatabase,
+              $LookbackCheckInsTable,
+              LookbackCheckInRow
+            >,
+          ),
+          LookbackCheckInRow,
+          PrefetchHooks Function()
+        > {
+  $$LookbackCheckInsTableTableManager(
+    _$AppDatabase db,
+    $LookbackCheckInsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LookbackCheckInsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$LookbackCheckInsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$LookbackCheckInsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> targetId = const Value.absent(),
+                Value<String> outcome = const Value.absent(),
+                Value<DateTime> checkedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LookbackCheckInsCompanion(
+                id: id,
+                targetId: targetId,
+                outcome: outcome,
+                checkedAt: checkedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String targetId,
+                required String outcome,
+                required DateTime checkedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => LookbackCheckInsCompanion.insert(
+                id: id,
+                targetId: targetId,
+                outcome: outcome,
+                checkedAt: checkedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$LookbackCheckInsTable, LookbackCheckInRow>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $LookbackCheckInsTable,
+                    LookbackCheckInRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$LookbackCheckInsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $LookbackCheckInsTable,
+      LookbackCheckInRow,
+      $$LookbackCheckInsTableFilterComposer,
+      $$LookbackCheckInsTableOrderingComposer,
+      $$LookbackCheckInsTableAnnotationComposer,
+      $$LookbackCheckInsTableCreateCompanionBuilder,
+      $$LookbackCheckInsTableUpdateCompanionBuilder,
+      (
+        LookbackCheckInRow,
+        BaseReferences<
+          _$AppDatabase,
+          $LookbackCheckInsTable,
+          LookbackCheckInRow
+        >,
+      ),
+      LookbackCheckInRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -6831,4 +8393,8 @@ class $AppDatabaseManager {
       $$AppSettingsTableTableManager(_db, _db.appSettings);
   $$ClusterLabelsTableTableManager get clusterLabels =>
       $$ClusterLabelsTableTableManager(_db, _db.clusterLabels);
+  $$LoopSnoozesTableTableManager get loopSnoozes =>
+      $$LoopSnoozesTableTableManager(_db, _db.loopSnoozes);
+  $$LookbackCheckInsTableTableManager get lookbackCheckIns =>
+      $$LookbackCheckInsTableTableManager(_db, _db.lookbackCheckIns);
 }

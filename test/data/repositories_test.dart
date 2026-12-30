@@ -311,4 +311,182 @@ void main() {
       expect(await env.thoughts.clusterLabelOverrides(), isEmpty);
     },
   );
+
+  test('new thoughts default to unreviewed with inferred guesses', () async {
+    final env = TestEnv();
+    addTearDown(env.close);
+    final thought = await env.thoughts.insertRawThought(
+      content: 'Fresh blind thought.',
+      state: ThoughtState.spark,
+      stateConfidence: 0.35,
+      inferredTemperature: 3.0,
+      inferenceVersion: inferenceVersion,
+      createdAt: fixedNow,
+    );
+    expect(thought.reviewStatus, ReviewStatus.unreviewed);
+    expect(thought.reviewedAt, isNull);
+    expect(thought.userEmotion, isNull);
+    expect(thought.userState, isNull);
+    expect(thought.inferredEmotion, RawEmotion.neutral);
+    expect(thought.inferredState, ThoughtState.spark);
+    expect(thought.parkStatus, ParkStatus.none);
+    expect(thought.parkedUntil, isNull);
+  });
+
+  test('blind review records user choices unconditionally', () async {
+    final env = TestEnv();
+    addTearDown(env.close);
+    final thought = await env.thoughts.insertRawThought(
+      content: 'Review me blindly.',
+      state: ThoughtState.spark,
+      stateConfidence: 0.35,
+      inferredTemperature: 3.0,
+      inferenceVersion: inferenceVersion,
+      createdAt: fixedNow,
+      emotion: RawEmotion.calm,
+    );
+    final reviewed = await env.thoughts.saveBlindReview(
+      thought.id,
+      emotion: RawEmotion.anxious,
+      state: ThoughtState.tension,
+      now: fixedNow,
+    );
+    expect(reviewed.reviewStatus, ReviewStatus.reviewed);
+    expect(reviewed.reviewedAt, fixedNow);
+    expect(reviewed.userEmotion, RawEmotion.anxious);
+    expect(reviewed.userState, ThoughtState.tension);
+    expect(reviewed.emotion, RawEmotion.anxious);
+    expect(reviewed.emotionOrigin, EmotionOrigin.user);
+    expect(reviewed.state, ThoughtState.tension);
+    expect(reviewed.stateOrigin, StateOrigin.user);
+    // Inferred guesses are preserved separately.
+    expect(reviewed.inferredEmotion, RawEmotion.calm);
+    expect(reviewed.inferredState, ThoughtState.spark);
+
+    await expectLater(
+      env.thoughts.saveBlindReview(thought.id),
+      throwsA(isA<ArgumentError>()),
+    );
+    await expectLater(
+      env.thoughts.saveBlindReview('missing', emotion: RawEmotion.calm),
+      throwsA(isA<ThoughtNotFound>()),
+    );
+  });
+
+  test('park lifecycle transitions and promotion resets review', () async {
+    final env = TestEnv();
+    addTearDown(env.close);
+    final thought = await env.thoughts.insertRawThought(
+      content: 'Park this loop.',
+      state: ThoughtState.spark,
+      stateConfidence: 0.35,
+      inferredTemperature: 3.0,
+      inferenceVersion: inferenceVersion,
+      createdAt: fixedNow,
+    );
+    final until = fixedNow.add(const Duration(days: 7));
+    final parked = await env.thoughts.parkThought(
+      thought.id,
+      parkedUntil: until,
+      now: fixedNow,
+    );
+    expect(parked.parkStatus, ParkStatus.parked);
+    expect(parked.parkedUntil, until);
+
+    final archived = await env.thoughts.markArchivedFaded(thought.id);
+    expect(archived.parkStatus, ParkStatus.archivedFaded);
+    expect(archived.parkedUntil, isNull);
+
+    final promoted = await env.thoughts.promoteThought(thought.id);
+    expect(promoted.parkStatus, ParkStatus.promoted);
+    expect(promoted.parkedUntil, isNull);
+    expect(promoted.reviewStatus, ReviewStatus.unreviewed);
+
+    await expectLater(
+      env.thoughts.parkThought('missing', parkedUntil: until),
+      throwsA(isA<ThoughtNotFound>()),
+    );
+  });
+
+  test('loop snoozes default to 7 days, upsert, filter and clear', () async {
+    final env = TestEnv();
+    addTearDown(env.close);
+    expect(await env.thoughts.getLoopSnooze('loop-a'), isNull);
+
+    final snooze = await env.thoughts.saveLoopSnooze(
+      clusterKey: 'loop-a',
+      now: fixedNow,
+    );
+    expect(snooze.snoozedUntil, fixedNow.add(const Duration(days: 7)));
+    expect(snooze.updatedAt, fixedNow);
+    expect(
+      (await env.thoughts.getLoopSnooze('loop-a'))?.snoozedUntil,
+      snooze.snoozedUntil,
+    );
+
+    // Upsert replaces the deadline instead of duplicating.
+    final later = fixedNow.add(const Duration(days: 14));
+    await env.thoughts.saveLoopSnooze(
+      clusterKey: 'loop-a',
+      snoozedUntil: later,
+      now: fixedNow,
+    );
+    expect((await env.thoughts.listLoopSnoozes()).length, 1);
+    expect((await env.thoughts.getLoopSnooze('loop-a'))?.snoozedUntil, later);
+
+    // Expired snooze is hidden by activeOnly.
+    await env.thoughts.saveLoopSnooze(
+      clusterKey: 'expired',
+      snoozedUntil: fixedNow.subtract(const Duration(days: 1)),
+      now: fixedNow,
+    );
+    expect(
+      (await env.thoughts.listLoopSnoozes(
+        activeOnly: true,
+        now: fixedNow,
+      )).map((s) => s.clusterKey),
+      ['loop-a'],
+    );
+
+    await env.thoughts.clearLoopSnooze('loop-a');
+    expect(await env.thoughts.getLoopSnooze('loop-a'), isNull);
+    await expectLater(
+      env.thoughts.saveLoopSnooze(clusterKey: '  '),
+      throwsA(isA<ArgumentError>()),
+    );
+  });
+
+  test('lookback check-ins save, filter and report latest', () async {
+    final env = TestEnv();
+    addTearDown(env.close);
+    expect(await env.thoughts.latestLookbackCheckIn('cluster-1'), isNull);
+
+    final first = await env.thoughts.saveLookbackCheckIn(
+      targetId: 'cluster-1',
+      outcome: LookbackOutcome.stillActive,
+      checkedAt: fixedNow,
+    );
+    final second = await env.thoughts.saveLookbackCheckIn(
+      targetId: 'cluster-1',
+      outcome: LookbackOutcome.faded,
+      checkedAt: fixedNow.add(const Duration(days: 7)),
+    );
+    await env.thoughts.saveLookbackCheckIn(
+      targetId: 'thought-9',
+      outcome: LookbackOutcome.resolved,
+      checkedAt: fixedNow,
+    );
+
+    expect(first.id, isNotEmpty);
+    expect(first.outcome, LookbackOutcome.stillActive);
+    final forCluster = await env.thoughts.getLookbackCheckIns(
+      targetId: 'cluster-1',
+    );
+    expect(forCluster.map((c) => c.id).toList(), [first.id, second.id]);
+    expect(
+      (await env.thoughts.latestLookbackCheckIn('cluster-1'))?.id,
+      second.id,
+    );
+    expect((await env.thoughts.getLookbackCheckIns()).length, 3);
+  });
 }
