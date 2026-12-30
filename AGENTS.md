@@ -13,6 +13,21 @@ Driftline is a private-first personal thought repository, inference engine, and 
 
 **Status:** **Flutter-first** Phase 1 implemented (Android pocket capture + PC Web observatory). Track A (Web-first scaffold, Drift schema, deterministic inference/lenses, UI, JSONL sync, tests, Chrome verification) is complete. Track B has audited the generated `android/` config; APK build/device verification is pending the manual Android SDK setup documented in `docs/flutter-pivot-plan.md` §6. The original Python/FastAPI prototype is archived under `archive/python-prototype/` and is not part of the runtime path. All pivot changes are currently uncommitted until the user confirms a commit.
 
+## Current Phase 1.5 Invariants
+
+- **Active spec:** `docs/phase1.5-upgrade-plan.md` is the active spec for
+  Phase 1.5 work; the Phase 1 pivot/inference docs are historical, not current.
+- **Schema v3:** Drift is at schema v3. Never hand-edit generated `*.g.dart`;
+  regenerate with `dart run build_runner build` after schema changes.
+- **Reviewed check:** `ReviewStatus.reviewed` is authoritative. An
+  emotion-only review can leave `stateOrigin` inferred, so do not use
+  `stateOrigin` as a proxy for reviewed status.
+- **Emotions / Vent:** one unified 8-value raw-emotion vocabulary and
+  single-mode Vent only. No literal vent text is stored or exported.
+- **Tests:** keep test output concise; prefer `flutter test -r compact`.
+- **No local artifacts in Git:** never commit model binaries
+  (`assets/models/*.onnx`, `*.model`, `tokenizer.json`) or machine-local paths.
+
 ## Target Stack (Flutter-first)
 
 - **Framework:** Flutter (Dart) targeting **Android** (primary capture + review) and **Web** (PC browser observatory) from one codebase.

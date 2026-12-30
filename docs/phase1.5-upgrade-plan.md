@@ -1,6 +1,6 @@
 # Driftline Phase 1.5 Upgrade — Spec & Implementation Plan
 
-Status: **Slice 1 complete and verified (2026-12-30).** Slice 2 awaits explicit approval.
+Status: **Slice 1 complete and verified (2026-12-30).** Slice 2A (schema v3 & repositories, `13ef96a`) and Slice 2B (blind-until-reviewed categorization, `899ec68`–`cb50512`) are complete. Slices 2C–2F and 2G remain pending.
 
 ## Objective
 
@@ -124,6 +124,24 @@ Every new interaction stays non-diagnostic, modal-free, streak-free, notificatio
   Slice 2 approval.**
 
 ## Slice 2 — Overthinking Toolkit + Docs
+
+### Checkpoint — Slices 2A and 2B complete
+
+- **2A — Schema v3 & repositories:** complete in `13ef96a`
+  (feat(phase1.5): schema v3 migration and slice 2 repository layer).
+- **2B — Blind-until-reviewed categorization:** complete in:
+  - `899ec68` — blind-until-reviewed inspector wiring.
+  - `9e47c6d` — Lens `Review (N)` pill.
+  - `944cfa6` — neutral unreviewed bubbles in Headspace.
+  - `8c37144` — live reviewed emotion breakdown in Temperature.
+  - `938dee4` — `ReviewStatus` styling for Gravity and Trajectory
+    (neutral unreviewed styling).
+  - `cb50512` — focused lens tests covering `ReviewStatus` behavior.
+- **Pending:** 2C–2F (Park/Unpack, Loop Detection, Ground This,
+  7-Day Lookback) and 2G (sync v3 compatibility + full README/docs pass).
+- `ReviewStatus.reviewed` is the authoritative reviewed check: an
+  emotion-only review can leave `stateOrigin` inferred, so do not use
+  `stateOrigin` as a proxy for reviewed status.
 
 ### 7. Schema v3 + Park / Unpack Window
 
