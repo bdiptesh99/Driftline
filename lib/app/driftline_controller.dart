@@ -216,6 +216,24 @@ class DriftlineController extends ChangeNotifier {
     await refresh();
   }
 
+  /// Saves a blind-until-reviewed categorization: the user's emotion/state
+  /// choices become the final truth, then refreshes app state. The
+  /// repository records the choice in `user_*`, marks the thought
+  /// `reviewed`, and mirrors it into the legacy fields.
+  Future<void> saveBlindReview(
+    String thoughtId, {
+    RawEmotion? emotion,
+    ThoughtState? state,
+  }) async {
+    await thoughts.saveBlindReview(
+      thoughtId,
+      emotion: emotion,
+      state: state,
+      now: clock.now(),
+    );
+    await refresh();
+  }
+
   Future<void> renameCluster(String clusterId, String label) async {
     await thoughts.setClusterLabel(clusterId, label, now: clock.now());
     await refresh();

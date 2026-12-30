@@ -155,7 +155,17 @@ class _InspectorBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final stateTint = stateColor(thought.state);
+    // Blind until reviewed: show only raw text, a timestamp, and two
+    // un-preselected pickers. No inferred emotion/state guesses and no
+    // suggested edges until the user categorises the thought themselves.
+    // Vent pulses keep the existing view (they have no text to review).
+    if (thought.reviewStatus == ReviewStatus.unreviewed && !thought.isVent) {
+      return _BlindReviewBody(app: app, thought: thought, onClose: onClose);
+    }
+    final isReviewed = thought.reviewStatus == ReviewStatus.reviewed;
+    final effectiveState = thought.userState ?? thought.state;
+    final effectiveEmotion = thought.userEmotion ?? thought.emotion;
+    final stateTint = stateColor(effectiveState);
     final resolved = resolveTemperature(thought);
     final edges = app.edgesForThought(thought.id);
     return Column(
@@ -192,17 +202,20 @@ class _InspectorBody extends StatelessWidget {
                 Row(
                   children: [
                     QuietPill(
-                      label: thought.state.label,
+                      label: effectiveState.label,
                       color: stateTint,
                       icon: Icons.circle,
                     ),
                     const SizedBox(width: 8),
                     QuietPill(
-                      label: thought.stateOrigin == StateOrigin.user
+                      label: isReviewed
+                          ? 'Reviewed by you'
+                          : thought.stateOrigin == StateOrigin.user
                           ? 'Set by you'
                           : 'Inferred'
                                 '${thought.stateConfidence == null ? '' : ' · ${(thought.stateConfidence! * 100).round()}%'}',
-                      color: thought.stateOrigin == StateOrigin.user
+                      color:
+                          isReviewed || thought.stateOrigin == StateOrigin.user
                           ? DriftColors.accent
                           : DriftColors.textSecondary,
                     ),
@@ -255,8 +268,8 @@ class _InspectorBody extends StatelessWidget {
                   children: [
                     QuietPill(
                       label:
-                          '${thought.emotion.label}'
-                          ' · ${thought.isUserEmotion ? 'yours' : 'inferred'}',
+                          '${effectiveEmotion.label}'
+                          ' · ${(isReviewed || thought.isUserEmotion) ? 'yours' : 'inferred'}',
                       color: temperatureColor(resolved.value),
                       icon: Icons.thermostat_outlined,
                     ),
@@ -291,7 +304,9 @@ class _InspectorBody extends StatelessWidget {
                 Text('State', style: theme.textTheme.titleSmall),
                 const SizedBox(height: 4),
                 Text(
-                  thought.stateOrigin == StateOrigin.user
+                  isReviewed
+                      ? 'You reviewed this. Your choice is the final truth.'
+                      : thought.stateOrigin == StateOrigin.user
                       ? 'You set this. Inference will never overwrite your '
                             'choice.'
                       : 'Inferred from the words. Override it if it does not '
@@ -307,23 +322,26 @@ class _InspectorBody extends StatelessWidget {
                       ChoiceChip(
                         key: ValueKey('inspector-state-${state.name}'),
                         label: Text(state.label),
-                        selected: thought.state == state,
+                        selected: effectiveState == state,
                         onSelected: (_) {
-                          app.overrideState(thought.id, state);
+                          if (isReviewed) {
+                            app.saveBlindReview(thought.id, state: state);
+                          } else {
+                            app.overrideState(thought.id, state);
+                          }
                         },
                       ),
                   ],
                 ),
                 const SizedBox(height: 6),
-                Text(
-                  stateTint == DriftColors.spark ? '' : thought.state.blurb,
-                  style: theme.textTheme.labelSmall,
-                ),
+                Text(effectiveState.blurb, style: theme.textTheme.labelSmall),
                 const SizedBox(height: 20),
                 Text('Emotion', style: theme.textTheme.titleSmall),
                 const SizedBox(height: 4),
                 Text(
-                  thought.isUserEmotion
+                  isReviewed
+                      ? 'You reviewed this. Your choice is the final truth.'
+                      : thought.isUserEmotion
                       ? 'You set this. Inference will never overwrite your '
                             'choice.'
                       : 'Inferred locally. Override it if it does not fit — '
@@ -339,9 +357,13 @@ class _InspectorBody extends StatelessWidget {
                       ChoiceChip(
                         key: ValueKey('inspector-emotion-${emotion.wire}'),
                         label: Text(emotion.label),
-                        selected: thought.emotion == emotion,
+                        selected: effectiveEmotion == emotion,
                         onSelected: (_) {
-                          app.overrideEmotion(thought.id, emotion);
+                          if (isReviewed) {
+                            app.saveBlindReview(thought.id, emotion: emotion);
+                          } else {
+                            app.overrideEmotion(thought.id, emotion);
+                          }
                         },
                       ),
                   ],
@@ -401,6 +423,152 @@ class _InspectorBody extends StatelessWidget {
                   'No hard deletes. A tombstone stays for sync and fades from '
                   'lenses.',
                   style: theme.textTheme.labelSmall,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Blind-until-reviewed view: raw text, a timestamp, and two
+/// un-preselected pickers only. Inferred emotion/state and suggested
+/// edges stay hidden until the user saves their own categorisation.
+class _BlindReviewBody extends StatefulWidget {
+  const _BlindReviewBody({
+    required this.app,
+    required this.thought,
+    required this.onClose,
+  });
+
+  final DriftlineController app;
+  final Thought thought;
+  final VoidCallback onClose;
+
+  @override
+  State<_BlindReviewBody> createState() => _BlindReviewBodyState();
+}
+
+class _BlindReviewBodyState extends State<_BlindReviewBody> {
+  RawEmotion? _selectedEmotion;
+  ThoughtState? _selectedState;
+
+  bool get _canSave => _selectedEmotion != null && _selectedState != null;
+
+  Future<void> _save() async {
+    if (!_canSave) return;
+    await widget.app.saveBlindReview(
+      widget.thought.id,
+      emotion: _selectedEmotion,
+      state: _selectedState,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final thought = widget.thought;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 8, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'QUIET INSPECTOR',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    letterSpacing: 1.2,
+                    color: DriftColors.textMuted,
+                  ),
+                ),
+              ),
+              IconButton(
+                key: const ValueKey('inspector-close'),
+                tooltip: 'Close inspector',
+                onPressed: widget.onClose,
+                icon: const Icon(Icons.close, size: 20),
+              ),
+            ],
+          ),
+        ),
+        const Divider(),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0C151A),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: DriftColors.outline),
+                  ),
+                  child: SelectableText(
+                    thought.displayContent,
+                    key: const ValueKey('inspector-content'),
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      color: DriftColors.textPrimary,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  formatDateTime(thought.createdAt),
+                  style: theme.textTheme.labelSmall,
+                ),
+                const SizedBox(height: 20),
+                Text('Raw Emotion', style: theme.textTheme.titleSmall),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 7,
+                  runSpacing: 7,
+                  children: [
+                    for (final emotion in RawEmotion.values)
+                      ChoiceChip(
+                        key: ValueKey(
+                          'inspector-blind-emotion-${emotion.wire}',
+                        ),
+                        label: Text(emotion.label),
+                        selected: _selectedEmotion == emotion,
+                        onSelected: (selected) {
+                          setState(() {
+                            _selectedEmotion = selected ? emotion : null;
+                          });
+                        },
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                Text('Thought State', style: theme.textTheme.titleSmall),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 7,
+                  runSpacing: 7,
+                  children: [
+                    for (final state in ThoughtState.values)
+                      ChoiceChip(
+                        key: ValueKey('inspector-blind-state-${state.name}'),
+                        label: Text(state.label),
+                        selected: _selectedState == state,
+                        onSelected: (selected) {
+                          setState(() {
+                            _selectedState = selected ? state : null;
+                          });
+                        },
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+                ElevatedButton(
+                  key: const ValueKey('inspector-save-blind-review'),
+                  onPressed: _canSave ? _save : null,
+                  child: const Text('Save review'),
                 ),
               ],
             ),
