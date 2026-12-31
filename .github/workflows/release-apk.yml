@@ -34,6 +34,11 @@ jobs:
       - name: Fetch dependencies
         run: flutter pub get
 
+      - name: Analyze & test
+        run: |
+          flutter analyze
+          flutter test -r compact
+
       - name: Fetch quantized ONNX embedding model
         shell: pwsh
         run: |
@@ -42,11 +47,6 @@ jobs:
           } else {
             Write-Warning "fetch_embedding_model.ps1 missing; using fallback."
           }
-
-      - name: Analyze & test
-        run: |
-          flutter analyze
-          flutter test -r compact
 
       - name: Decode release keystore
         env:
