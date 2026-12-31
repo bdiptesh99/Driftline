@@ -201,25 +201,34 @@ class _InspectorBody extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    QuietPill(
-                      label: effectiveState.label,
-                      color: stateTint,
-                      icon: Icons.circle,
+                    Expanded(
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          QuietPill(
+                            label: effectiveState.label,
+                            color: stateTint,
+                            icon: Icons.circle,
+                          ),
+                          QuietPill(
+                            label: isReviewed
+                                ? 'Reviewed by you'
+                                : thought.stateOrigin == StateOrigin.user
+                                ? 'Set by you'
+                                : 'Inferred'
+                                      '${thought.stateConfidence == null ? '' : ' · ${(thought.stateConfidence! * 100).round()}%'}',
+                            color:
+                                isReviewed ||
+                                    thought.stateOrigin == StateOrigin.user
+                                ? DriftColors.accent
+                                : DriftColors.textSecondary,
+                          ),
+                        ],
+                      ),
                     ),
                     const SizedBox(width: 8),
-                    QuietPill(
-                      label: isReviewed
-                          ? 'Reviewed by you'
-                          : thought.stateOrigin == StateOrigin.user
-                          ? 'Set by you'
-                          : 'Inferred'
-                                '${thought.stateConfidence == null ? '' : ' · ${(thought.stateConfidence! * 100).round()}%'}',
-                      color:
-                          isReviewed || thought.stateOrigin == StateOrigin.user
-                          ? DriftColors.accent
-                          : DriftColors.textSecondary,
-                    ),
-                    const Spacer(),
                     Text(
                       formatAge(app.clock.now(), thought.createdAt),
                       style: theme.textTheme.labelSmall,

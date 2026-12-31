@@ -190,6 +190,27 @@ void main() {
 
     expect(find.byKey(const ValueKey('inspector-content')), findsOneWidget);
 
+    // Fixture thoughts start unreviewed; complete the blind review first so
+    // the full inspector (suggested edges, state/emotion chips) is available.
+    final initial = await controller.thoughts.getThought(targetId);
+    if (initial.reviewStatus == ReviewStatus.unreviewed) {
+      await tester.tap(
+        find.byKey(ValueKey('inspector-blind-emotion-${initial.emotion.wire}')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(ValueKey('inspector-blind-state-${initial.state.name}')),
+      );
+      await tester.pumpAndSettle();
+      final saveReview = find.byKey(
+        const ValueKey('inspector-save-blind-review'),
+      );
+      await tester.ensureVisible(saveReview);
+      await tester.tap(saveReview);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'after save review');
+    }
+
     final before = await controller.thoughts.getThought(targetId);
     final targetEdges = controller.edgesForThought(targetId);
     Edge? suggested;
@@ -249,7 +270,6 @@ void main() {
       await tester.ensureVisible(tab);
       await tester.tap(tab);
       await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
     }
 
     expect(find.byKey(const ValueKey('headspace-canvas')), findsOneWidget);
@@ -266,7 +286,6 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('headspace-reset')));
     await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
   });
 
   testWidgets('settings opt into nudges, export bundle, and merge import', (

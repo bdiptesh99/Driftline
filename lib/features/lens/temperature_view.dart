@@ -326,10 +326,14 @@ class _ReviewedEmotionBreakdown extends StatelessWidget {
                                       style: theme.textTheme.bodySmall,
                                     ),
                                   ),
-                                  Text(
-                                    '${entry.count} · ${(entry.share * 100).round()}% · '
-                                    'avg ${formatTemperatureValue(entry.averageValue)}°',
-                                    style: theme.textTheme.labelSmall,
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      '${entry.count} · ${(entry.share * 100).round()}% · '
+                                      'avg ${formatTemperatureValue(entry.averageValue)}°',
+                                      textAlign: TextAlign.end,
+                                      style: theme.textTheme.labelSmall,
+                                    ),
                                   ),
                                 ],
                               ),

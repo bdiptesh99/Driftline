@@ -225,13 +225,13 @@ Every new interaction stays non-diagnostic, modal-free, streak-free, notificatio
 
 - `dart format .`: 80 files checked, no outstanding formatting changes.
 - `flutter analyze`: **No issues found.**
-- `flutter test -r compact`: **115 passed, 1 skipped, 2 failed.** The skip is the
-  auto-skipping ONNX integration test (`assets/models/` is absent). Both
-  failures are pre-existing `test/widget_test.dart` issues unrelated to the
-  Slice 2 toolkit/sync changes: `lenses render, headspace orbits, and inspector
-  edits quietly` (an `ensureVisible` target absent under the test's layout) and
-  `narrow layout stacks both sections without overflow` (a Temperature
-  reviewed-emotion `Row` overflow at narrow width).
+- `flutter test -r compact`: **117 passed, 1 skipped, 0 failed.** The skip is
+  the auto-skipping ONNX integration test (`assets/models/` is absent).
+- Fixed the two widget-test issues found during the Slice 2 gate: the widget
+  test now completes the blind review before exercising full-inspector
+  controls, the inspector status row wraps instead of overflowing at narrow
+  width, and the Temperature reviewed-emotion rows flex their trailing stats
+  so narrow layouts stay within bounds.
 - Targeted sync suite `flutter test test/sync/jsonl_bundle_test.dart -r compact`:
   **12/12 passed**, including v1/v2 backward compatibility and v3 review, park,
   snooze, lookback, and cluster-label round-trips.
