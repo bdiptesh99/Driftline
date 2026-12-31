@@ -40,6 +40,128 @@ const List<String> groundingQuestions = [
   'What do you need to hear from someone you trust?',
 ];
 
+const int lookbackEligibilityDays = 7;
+const int minLookbackClusterThoughts = 2;
+const int lookbackClusterWindowDays = 30;
+
+/// A heavy past Tension cluster or thought eligible for one quiet lookback.
+class LookbackCandidate {
+  const LookbackCandidate({
+    required this.targetId,
+    required this.label,
+    required this.isCluster,
+    required this.thoughtIds,
+    required this.firstSeenAt,
+  });
+
+  final String targetId;
+  final String label;
+  final bool isCluster;
+  final List<String> thoughtIds;
+  final DateTime firstSeenAt;
+
+  String get prompt => 'Last week $label felt heavy. How does it look now?';
+}
+
+/// Finds old Tension clusters/thoughts that have no saved lookback check-in.
+/// Uses the same active 30-day clustering window as Trajectory so cluster IDs
+/// line up with the timeline markers.
+List<LookbackCandidate> detectLookbackCandidates(
+  List<Thought> thoughts, {
+  required DateTime now,
+  int eligibilityDays = lookbackEligibilityDays,
+  int clusterWindowDays = lookbackClusterWindowDays,
+  int minClusterThoughts = minLookbackClusterThoughts,
+  Map<String, List<double>>? embeddings,
+  Map<String, String>? labelOverrides,
+  Set<String> checkedTargetIds = const {},
+}) {
+  final end = now.toUtc();
+  final cutoff = end.subtract(Duration(days: eligibilityDays));
+  final start = end.subtract(Duration(days: clusterWindowDays));
+  final active = thoughts
+      .where(
+        (thought) =>
+            !thought.isDeleted &&
+            !thought.isParkedOrFaded &&
+            !thought.createdAt.isBefore(start) &&
+            !thought.createdAt.isAfter(end),
+      )
+      .toList();
+  if (active.isEmpty) return const [];
+
+  bool isOldTension(Thought thought) {
+    if (thought.isDeleted || thought.isParkedOrFaded || thought.isVent) {
+      return false;
+    }
+    final effectiveState = thought.userState ?? thought.state;
+    return effectiveState == ThoughtState.tension &&
+        !thought.createdAt.isAfter(cutoff);
+  }
+
+  final clustering = clusterThoughts(
+    active,
+    now: end,
+    windowDays: clusterWindowDays,
+    embeddings: embeddings,
+    labelOverrides: labelOverrides,
+  );
+  final byId = {for (final thought in active) thought.id: thought};
+  final handledOldIds = <String>{};
+  final candidates = <LookbackCandidate>[];
+  for (final cluster in clustering.clusters) {
+    final oldMembers = [
+      for (final thoughtId in cluster.thoughtIds)
+        if (byId[thoughtId] != null && isOldTension(byId[thoughtId]!))
+          byId[thoughtId]!,
+    ];
+    if (oldMembers.length < minClusterThoughts) continue;
+    handledOldIds.addAll(oldMembers.map((thought) => thought.id));
+    final checkedCluster =
+        checkedTargetIds.contains(cluster.id) ||
+        oldMembers.any((thought) => checkedTargetIds.contains(thought.id));
+    if (checkedCluster) continue;
+    candidates.add(
+      LookbackCandidate(
+        targetId: cluster.id,
+        label: cluster.label,
+        isCluster: true,
+        thoughtIds: [for (final thought in oldMembers) thought.id],
+        firstSeenAt: oldMembers
+            .map((thought) => thought.createdAt)
+            .reduce((a, b) => a.isBefore(b) ? a : b),
+      ),
+    );
+  }
+
+  for (final thought in thoughts) {
+    if (!isOldTension(thought)) continue;
+    if (handledOldIds.contains(thought.id)) continue;
+    if (checkedTargetIds.contains(thought.id)) continue;
+    candidates.add(
+      LookbackCandidate(
+        targetId: thought.id,
+        label: thought.preview,
+        isCluster: false,
+        thoughtIds: [thought.id],
+        firstSeenAt: thought.createdAt,
+      ),
+    );
+  }
+
+  candidates.sort((a, b) {
+    if (a.isCluster != b.isCluster) return a.isCluster ? -1 : 1;
+    if (a.isCluster) {
+      final byCount = b.thoughtIds.length.compareTo(a.thoughtIds.length);
+      if (byCount != 0) return byCount;
+    }
+    final byAge = a.firstSeenAt.compareTo(b.firstSeenAt);
+    if (byAge != 0) return byAge;
+    return a.targetId.compareTo(b.targetId);
+  });
+  return candidates;
+}
+
 /// Reusable per-session budget for quiet cards. Later prompts share this slot.
 class QuietCardSlot {
   QuietCardSlot({this.maxCards = maxQuietCardsPerSession});
@@ -139,7 +261,9 @@ class DriftlineController extends ChangeNotifier {
   bool fixtureSeeded = false;
   final QuietCardSlot quietCardSlot = QuietCardSlot();
   LoopCandidate? loopCard;
+  LookbackCandidate? lookbackCard;
   Set<String> snoozedLoopClusterIds = const {};
+  Set<String> checkedLookbackTargetIds = const {};
 
   /// Local-time Daily Unpack Window, defaulting to 18:30.
   int unpackHour = defaultUnpackHour;
@@ -225,6 +349,10 @@ class DriftlineController extends ChangeNotifier {
     allThoughts = await thoughts.listThoughts();
     allEdges = await edges.listEdges();
     clusterLabels = await thoughts.clusterLabelOverrides();
+    final lookbackCheckIns = await thoughts.getLookbackCheckIns();
+    checkedLookbackTargetIds = {
+      for (final checkIn in lookbackCheckIns) checkIn.targetId,
+    };
     final activeSnoozes = await thoughts.listLoopSnoozes(
       activeOnly: true,
       now: now,
@@ -278,6 +406,7 @@ class DriftlineController extends ChangeNotifier {
       days: windowDays,
       embeddings: embeddings,
       clusterLabels: clusterLabels,
+      lookbackCheckIns: lookbackCheckIns,
     );
     temperature = buildTemperature(
       allThoughts,
@@ -307,6 +436,9 @@ class DriftlineController extends ChangeNotifier {
       suppressedClusterIds: {...snoozedLoopClusterIds, ...resolvedLinkClusters},
       linkedDecisionThoughtIds: linkedDecisionThoughtIds,
     );
+    if (loopCard == null) {
+      _refreshLookbackCard(now: now, embeddings: embeddings);
+    }
   }
 
   Map<String, String> _decodeLoopDecisionLinks(String? raw) {
@@ -345,6 +477,26 @@ class DriftlineController extends ChangeNotifier {
     if (candidates.isEmpty) return;
     if (quietCardSlot.claim()) {
       loopCard = candidates.first;
+    }
+  }
+
+  void _refreshLookbackCard({
+    required DateTime now,
+    required Map<String, List<double>>? embeddings,
+  }) {
+    if (!nudgesOptIn) return;
+    if (loopCard != null || lookbackCard != null) return;
+    if (!quietCardSlot.isAvailable) return;
+    final candidates = detectLookbackCandidates(
+      allThoughts,
+      now: now,
+      embeddings: embeddings,
+      labelOverrides: clusterLabels,
+      checkedTargetIds: checkedLookbackTargetIds,
+    );
+    if (candidates.isEmpty) return;
+    if (quietCardSlot.claim()) {
+      lookbackCard = candidates.first;
     }
   }
 
@@ -506,6 +658,22 @@ class DriftlineController extends ChangeNotifier {
     await thoughts.saveLoopSnooze(clusterKey: clusterId, now: now);
     loopCard = null;
     await refresh();
+  }
+
+  /// Saves one lookback outcome to SQLite, clears the shared quiet-card slot,
+  /// and refreshes Trajectory markers.
+  Future<LookbackCheckIn> recordLookbackOutcome({
+    required String targetId,
+    required LookbackOutcome outcome,
+  }) async {
+    final checkIn = await thoughts.saveLookbackCheckIn(
+      targetId: targetId,
+      outcome: outcome,
+      checkedAt: clock.now(),
+    );
+    lookbackCard = null;
+    await refresh();
+    return checkIn;
   }
 
   /// Inspector "Ground this": saves the concrete reply as a reviewed Anchor

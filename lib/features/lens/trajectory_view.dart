@@ -7,6 +7,7 @@ import '../../app/widgets.dart';
 import '../../domain/edge.dart';
 import '../../domain/lens_models.dart';
 import '../../domain/thought.dart';
+import '../../lenses/trajectory_lens.dart';
 
 class _TrajectoryGeometry {
   _TrajectoryGeometry({
@@ -120,6 +121,13 @@ class TrajectoryView extends StatelessWidget {
       for (final thought in thoughts)
         if (thought.reviewStatus == ReviewStatus.reviewed) thought.id,
     };
+    final lookbackEvents = lens.events
+        .where(
+          (event) =>
+              event.type == lookbackFadedEventType ||
+              event.type == lookbackResolvedEventType,
+        )
+        .toList();
     final height = (lens.threads.length * 42.0 + 70)
         .clamp(190.0, 420.0)
         .toDouble();
@@ -219,6 +227,14 @@ class TrajectoryView extends StatelessWidget {
             ),
           ],
         ),
+        if (lookbackEvents.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            'Lookback markers: hollow = faded · calm ring = resolved',
+            key: const ValueKey('trajectory-lookback-legend'),
+            style: theme.textTheme.labelSmall,
+          ),
+        ],
         const SizedBox(height: 8),
         Text(
           'Left to right across the last 30 days. Tap any point to inspect it '
@@ -349,6 +365,30 @@ class _TrajectoryPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final geometry = _layoutTrajectory(lens, size);
     bool reviewed(String thoughtId) => reviewedIds.contains(thoughtId);
+    final fadedThoughtIds = <String>{};
+    final fadedThreadIds = <String>{};
+    final resolvedThoughtIds = <String>{};
+    final resolvedThreadIds = <String>{};
+    for (final event in lens.events) {
+      final faded = event.type == lookbackFadedEventType;
+      final resolved = event.type == lookbackResolvedEventType;
+      if (!faded && !resolved) continue;
+      final thoughtId = event.thoughtId;
+      final threadId = event.threadId;
+      if (faded) {
+        if (thoughtId != null) {
+          fadedThoughtIds.add(thoughtId);
+        } else if (threadId != null) {
+          fadedThreadIds.add(threadId);
+        }
+      } else {
+        if (thoughtId != null) {
+          resolvedThoughtIds.add(thoughtId);
+        } else if (threadId != null) {
+          resolvedThreadIds.add(threadId);
+        }
+      }
+    }
     const left = 94.0;
     const right = 18.0;
     const top = 16.0;
@@ -424,6 +464,52 @@ class _TrajectoryPainter extends CustomPainter {
       }
     }
 
+    // Lookback check-in markers on the thread lanes.
+    final threadIndexById = <String, int>{
+      for (var index = 0; index < lens.threads.length; index++)
+        lens.threads[index].id: index,
+    };
+    for (final event in lens.events) {
+      final faded = event.type == lookbackFadedEventType;
+      final resolved = event.type == lookbackResolvedEventType;
+      if (!faded && !resolved) continue;
+      final threadIndex = threadIndexById[event.threadId];
+      if (threadIndex == null) continue;
+      final x = geometry.xForDay(event.day, lens.windowDays);
+      final y = geometry.lanes[threadIndex];
+      final color = faded ? DriftColors.textMuted : DriftColors.anchor;
+      canvas.drawLine(
+        Offset(x, y - 8),
+        Offset(x, y + 8),
+        Paint()
+          ..color = color.withValues(alpha: 0.55)
+          ..strokeWidth = 1.1,
+      );
+      if (faded) {
+        canvas.drawCircle(
+          Offset(x, y),
+          3.4,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.4
+            ..color = color.withValues(alpha: 0.85),
+        );
+      } else {
+        canvas.drawCircle(
+          Offset(x, y),
+          5.8,
+          Paint()..color = color.withValues(alpha: 0.24),
+        );
+        final path = Path()
+          ..moveTo(x, y - 3.7)
+          ..lineTo(x + 3.7, y)
+          ..lineTo(x, y + 3.7)
+          ..lineTo(x - 3.7, y)
+          ..close();
+        canvas.drawPath(path, Paint()..color = color.withValues(alpha: 0.9));
+      }
+    }
+
     // Links under points. Hide inferred edges until both ends are reviewed.
     for (final edge in lens.edges) {
       if (!reviewed(edge.fromThoughtId) || !reviewed(edge.toThoughtId)) {
@@ -476,9 +562,7 @@ class _TrajectoryPainter extends CustomPainter {
             1.7,
             Paint()..color = DriftColors.warm.withValues(alpha: 0.9),
           );
-          continue;
-        }
-        if (!reviewed(point.thoughtId)) {
+        } else if (!reviewed(point.thoughtId)) {
           // Unreviewed: soft neutral/translucent dot, no state colour
           // or shape until the thought is reviewed.
           canvas.drawCircle(
@@ -493,35 +577,72 @@ class _TrajectoryPainter extends CustomPainter {
               ..color = DriftColors.textMuted.withValues(alpha: 0.55)
               ..style = PaintingStyle.fill,
           );
-          continue;
-        }
-        final color = stateColor(point.state);
-        final glow = Paint()..color = color.withValues(alpha: 0.22);
-        canvas.drawCircle(
-          position,
-          point.state == ThoughtState.decision ? 12 : 9,
-          glow,
-        );
-        final fill = Paint()..color = color;
-        if (point.state == ThoughtState.decision) {
-          final path = Path()
-            ..moveTo(position.dx, position.dy - 6.2)
-            ..lineTo(position.dx + 6.2, position.dy)
-            ..lineTo(position.dx, position.dy + 6.2)
-            ..lineTo(position.dx - 6.2, position.dy)
-            ..close();
-          canvas.drawPath(path, fill);
         } else {
-          canvas.drawCircle(position, 4.8, fill);
-        }
-        if (reviewedIds.contains(point.thoughtId)) {
+          final color = stateColor(point.state);
+          final glow = Paint()..color = color.withValues(alpha: 0.22);
           canvas.drawCircle(
             position,
-            point.state == ThoughtState.decision ? 8.6 : 7.4,
+            point.state == ThoughtState.decision ? 12 : 9,
+            glow,
+          );
+          final fill = Paint()..color = color;
+          if (point.state == ThoughtState.decision) {
+            final path = Path()
+              ..moveTo(position.dx, position.dy - 6.2)
+              ..lineTo(position.dx + 6.2, position.dy)
+              ..lineTo(position.dx, position.dy + 6.2)
+              ..lineTo(position.dx - 6.2, position.dy)
+              ..close();
+            canvas.drawPath(path, fill);
+          } else {
+            canvas.drawCircle(position, 4.8, fill);
+          }
+          if (reviewedIds.contains(point.thoughtId)) {
+            canvas.drawCircle(
+              position,
+              point.state == ThoughtState.decision ? 8.6 : 7.4,
+              Paint()
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 1.2
+                ..color = DriftColors.textPrimary.withValues(alpha: 0.8),
+            );
+          }
+        }
+
+        final faded =
+            fadedThoughtIds.contains(point.thoughtId) ||
+            fadedThreadIds.contains(thread.id);
+        final resolved =
+            !faded &&
+            (resolvedThoughtIds.contains(point.thoughtId) ||
+                resolvedThreadIds.contains(thread.id));
+        if (faded) {
+          canvas.drawCircle(
+            position,
+            11.5,
+            Paint()..color = DriftColors.surface.withValues(alpha: 0.42),
+          );
+          canvas.drawCircle(
+            position,
+            8.4,
             Paint()
               ..style = PaintingStyle.stroke
-              ..strokeWidth = 1.2
-              ..color = DriftColors.textPrimary.withValues(alpha: 0.8),
+              ..strokeWidth = 1.1
+              ..color = DriftColors.textMuted.withValues(alpha: 0.58),
+          );
+        } else if (resolved) {
+          canvas.drawCircle(
+            position,
+            11,
+            Paint()..color = DriftColors.anchor.withValues(alpha: 0.22),
+          );
+          canvas.drawCircle(
+            position,
+            8.4,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.3
+              ..color = DriftColors.anchor.withValues(alpha: 0.82),
           );
         }
       }

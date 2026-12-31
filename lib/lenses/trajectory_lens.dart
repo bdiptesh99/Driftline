@@ -6,6 +6,8 @@ import 'window.dart';
 
 const String driftingThreadId = 'drifting';
 const int maxTrajectoryThreads = 8;
+const String lookbackFadedEventType = 'lookback_faded';
+const String lookbackResolvedEventType = 'lookback_resolved';
 
 TrajectoryLens buildTrajectory(
   List<Thought> thoughts,
@@ -14,6 +16,7 @@ TrajectoryLens buildTrajectory(
   int days = defaultWindowDays,
   Map<String, List<double>>? embeddings,
   Map<String, String>? clusterLabels,
+  List<LookbackCheckIn> lookbackCheckIns = const [],
 }) {
   final bounds = windowBounds(now, days);
   final windowThoughts = thoughtsInWindow(
@@ -107,6 +110,34 @@ TrajectoryLens buildTrajectory(
         ),
   ];
 
+  final latestLookbacks = <String, LookbackCheckIn>{};
+  for (final checkIn in lookbackCheckIns) {
+    latestLookbacks[checkIn.targetId] = checkIn;
+  }
+  final threadIds = {for (final thread in threads) thread.id};
+  final windowThoughtIds = {for (final thought in windowThoughts) thought.id};
+  final lookbackEvents = <TrajectoryEvent>[];
+  for (final entry in latestLookbacks.entries) {
+    final targetId = entry.key;
+    final checkIn = entry.value;
+    if (checkIn.outcome != LookbackOutcome.faded &&
+        checkIn.outcome != LookbackOutcome.resolved) {
+      continue;
+    }
+    final isCluster = threadIds.contains(targetId);
+    if (!isCluster && !windowThoughtIds.contains(targetId)) continue;
+    final faded = checkIn.outcome == LookbackOutcome.faded;
+    lookbackEvents.add(
+      TrajectoryEvent(
+        type: faded ? lookbackFadedEventType : lookbackResolvedEventType,
+        day: _dayForDate(checkIn.checkedAt, bounds.start, bounds.end, days),
+        thoughtId: isCluster ? null : targetId,
+        threadId: isCluster ? targetId : threadIdFor(targetId),
+        label: faded ? 'Looked back: faded' : 'Looked back: resolved',
+      ),
+    );
+  }
+
   final events = <TrajectoryEvent>[
     for (final decision in decisions)
       TrajectoryEvent(
@@ -125,6 +156,7 @@ TrajectoryLens buildTrajectory(
           threadId: threadIdFor(thought.id),
           label: 'Released pulse',
         ),
+    ...lookbackEvents,
   ];
   for (final edge in activeEdges) {
     final fromThread = threadIdFor(edge.fromThoughtId);
@@ -160,6 +192,13 @@ TrajectoryLens buildTrajectory(
     decisions: decisions,
     events: events,
   );
+}
+
+double _dayForDate(DateTime timestamp, DateTime start, DateTime end, int days) {
+  final total = end.toUtc().difference(start.toUtc()).inMilliseconds;
+  if (total <= 0) return 0;
+  final elapsed = timestamp.toUtc().difference(start.toUtc()).inMilliseconds;
+  return (elapsed / total).clamp(0.0, 1.0) * days;
 }
 
 TrajectoryThread _buildThread(

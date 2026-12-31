@@ -215,6 +215,14 @@ class _LensPanelState extends State<LensPanel> {
                 candidate: app.loopCard!,
               ),
             ],
+            if (app.nudgesOptIn && app.lookbackCard != null) ...[
+              const SizedBox(height: 14),
+              _LookbackCard(
+                key: const ValueKey('lens-lookback-card'),
+                app: app,
+                candidate: app.lookbackCard!,
+              ),
+            ],
             const SizedBox(height: 16),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -548,6 +556,120 @@ class _LoopMoveCardState extends State<_LoopMoveCard> {
             Text(
               _error!,
               key: const ValueKey('loop-card-error'),
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: DriftColors.danger,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _LookbackCard extends StatefulWidget {
+  const _LookbackCard({super.key, required this.app, required this.candidate});
+
+  final DriftlineController app;
+  final LookbackCandidate candidate;
+
+  @override
+  State<_LookbackCard> createState() => _LookbackCardState();
+}
+
+class _LookbackCardState extends State<_LookbackCard> {
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _record(LookbackOutcome outcome) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.app.recordLookbackOutcome(
+        targetId: widget.candidate.targetId,
+        outcome: outcome,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = 'Could not save that reflection just now.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      key: const ValueKey('lookback-card'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: DriftColors.accent.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: DriftColors.accent.withValues(alpha: 0.18)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(top: 2),
+                child: Icon(
+                  Icons.history_toggle_off_outlined,
+                  size: 16,
+                  color: DriftColors.accent,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  widget.candidate.prompt,
+                  key: const ValueKey('lookback-card-copy'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: DriftColors.textPrimary,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ActionChip(
+                key: const ValueKey('lookback-faded'),
+                label: const Text('Faded'),
+                onPressed: _busy ? null : () => _record(LookbackOutcome.faded),
+              ),
+              ActionChip(
+                key: const ValueKey('lookback-still-active'),
+                label: const Text('Still active'),
+                onPressed: _busy
+                    ? null
+                    : () => _record(LookbackOutcome.stillActive),
+              ),
+              ActionChip(
+                key: const ValueKey('lookback-resolved'),
+                label: const Text('Resolved'),
+                onPressed: _busy
+                    ? null
+                    : () => _record(LookbackOutcome.resolved),
+              ),
+            ],
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _error!,
+              key: const ValueKey('lookback-card-error'),
               style: theme.textTheme.labelSmall?.copyWith(
                 color: DriftColors.danger,
               ),
