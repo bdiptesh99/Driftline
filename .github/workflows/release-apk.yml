@@ -1,0 +1,103 @@
+name: Release Android APK
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Java (LTS 21)
+        uses: actions/setup-java@v6
+        with:
+          distribution: "temurin"
+          java-version: "21"
+          cache: "gradle"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.4"
+          channel: "stable"
+          cache: true
+
+      - name: Fetch dependencies
+        run: flutter pub get
+
+      - name: Fetch quantized ONNX embedding model
+        shell: pwsh
+        run: |
+          if (Test-Path "scripts/fetch_embedding_model.ps1") {
+            ./scripts/fetch_embedding_model.ps1
+          } else {
+            Write-Warning "fetch_embedding_model.ps1 missing; using fallback."
+          }
+
+      - name: Analyze & test
+        run: |
+          flutter analyze
+          flutter test -r compact
+
+      - name: Decode release keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "ANDROID_KEYSTORE_BASE64 secret is missing."
+            exit 1
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > android/app/upload-keystore.jks
+          printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=upload-keystore.jks\n' \
+            "$KEYSTORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS" > android/key.properties
+
+      - name: Compute version metadata
+        id: ver
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG_NAME="${GITHUB_REF_NAME}"
+            BUILD_NAME="${TAG_NAME#v}"
+            PRERELEASE="false"
+          else
+            BUILD_NAME="$(grep -m1 '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)"
+            TAG_NAME="v${BUILD_NAME}-ci.${GITHUB_RUN_NUMBER}"
+            PRERELEASE="true"
+          fi
+          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "build_name=${BUILD_NAME}" >> "$GITHUB_OUTPUT"
+          echo "build_number=$((10 + GITHUB_RUN_NUMBER))" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
+
+      - name: Build release APK
+        run: |
+          flutter build apk --release \
+            --build-name="${{ steps.ver.outputs.build_name }}" \
+            --build-number="${{ steps.ver.outputs.build_number }}"
+          mv build/app/outputs/flutter-apk/app-release.apk \
+            "build/app/outputs/flutter-apk/Driftline-${{ steps.ver.outputs.tag_name }}.apk"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.ver.outputs.tag_name }}
+          name: Driftline ${{ steps.ver.outputs.tag_name }}
+          prerelease: ${{ steps.ver.outputs.prerelease }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: build/app/outputs/flutter-apk/Driftline-${{ steps.ver.outputs.tag_name }}.apk
+
+      - name: Clean up signing files
+        if: always()
+        run: rm -f android/app/upload-keystore.jks android/key.properties
