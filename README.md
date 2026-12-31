@@ -10,25 +10,17 @@
   <img alt="Targets: Android and Web" src="https://img.shields.io/badge/Targets-Android%20%7C%20Web-3DDC84?style=flat-square&logo=android&logoColor=white&labelColor=0A1115">
   <img alt="Local-first, zero cloud" src="https://img.shields.io/badge/Local--First-Zero%20Cloud-8FC7B0?style=flat-square&labelColor=0A1115">
   <img alt="Offline on-device ONNX" src="https://img.shields.io/badge/On--Device-ONNX%20Offline-7FB5D6?style=flat-square&labelColor=0A1115">
-  <img alt="Private development repository" src="https://img.shields.io/badge/Repo-Private%20Development-263740?style=flat-square&logo=github&logoColor=white&labelColor=0A1115">
   <img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-3DA639?style=flat-square&logo=opensourceinitiative&logoColor=white&labelColor=0A1115">
 </p>
 
-<!--
-Uncomment once Driftline is public and <GITHUB_USERNAME> is filled in
 <p align="center">
-  <a href="https://github.com/<GITHUB_USERNAME>/Driftline/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/<GITHUB_USERNAME>/Driftline?style=flat-square&label=latest%20release&color=8FC7B0"></a>
-  <a href="https://github.com/<GITHUB_USERNAME>/Driftline/actions/workflows/release-apk.yml"><img alt="Release APK workflow" src="https://github.com/<GITHUB_USERNAME>/Driftline/actions/workflows/release-apk.yml/badge.svg"></a>
-  <img alt="Release downloads" src="https://img.shields.io/github/downloads/<GITHUB_USERNAME>/Driftline/total?style=flat-square&label=release%20downloads&color=7FB5D6">
-</p>
--->
-
-<p align="center">
+  <a href="#latest-release"><b>Latest Release</b></a> ·
   <a href="#features"><b>Features</b></a> ·
   <a href="#tech-stack"><b>Tech Stack</b></a> ·
   <a href="#getting-started"><b>Getting Started</b></a> ·
   <a href="#automated-releases"><b>Automated Releases</b></a> ·
-  <a href="#privacy"><b>Privacy</b></a>
+  <a href="#privacy"><b>Privacy</b></a> ·
+  <a href="#changelog"><b>Changelog</b></a>
 </p>
 
 <!-- Demo GIF placeholder: add a screen recording of the 30-day Lenses view later.
@@ -39,22 +31,34 @@ Uncomment once Driftline is public and <GITHUB_USERNAME> is filled in
 
 ---
 
+## Latest Release
+
+<p align="center">
+  <a href="https://github.com/bdiptesh99/Driftline/releases/latest">
+    <img alt="Latest release: v0.1.1" src="https://img.shields.io/badge/Latest%20release-v0.1.1-8FC7B0?style=for-the-badge&logo=android&logoColor=white&labelColor=0A1115">
+  </a>
+  <img alt="App version: 0.1.1" src="https://img.shields.io/badge/App%20version-0.1.1-7FB5D6?style=for-the-badge&labelColor=0A1115">
+</p>
+
+- **Latest release:** [Driftline v0.1.1](https://github.com/bdiptesh99/Driftline/releases/latest)
+- **Download APK:** [Get the latest Android release](https://github.com/bdiptesh99/Driftline/releases/latest)
+- **App version:** `0.1.1`
+
+---
+
 ## About Driftline
 
-```yaml
-driftline:
-  tagline: "Thoughts drift in. Lines form between them."
-  philosophy: "The app holds the fog; you do the clearing."
-  platforms:
-    android: "Primary pocket capture and review"
-    web: "PC browser observatory"
-  storage: "Local-first SQLite via Drift; thoughts stay on-device unless you export a JSONL bundle"
-  inference: "On-device quantized multilingual ONNX embeddings with automatic deterministic fallback"
-  schema: "Drift schema v3 · JSONL bundle schema v3"
-  repo_status: "Private development · SHA-1 · LICENSE present (MIT)"
-```
+> **Thoughts drift in. Lines form between them.**
+>
+> *The app holds the fog; you do the clearing.*
 
 Driftline is a private-first personal thought repository, inference engine, and interactive 30-day mindspace visualizer. Capture fragments with zero friction, watch connections crystallize, and step back to see emotional patterns when the mind feels foggy.
+
+- **Platforms:** Android (primary pocket capture and review) and Web (PC browser observatory).
+- **Storage:** Local-first SQLite via Drift; thoughts stay on-device unless you export a JSONL bundle.
+- **Inference:** On-device quantized multilingual ONNX embeddings with automatic deterministic fallback.
+- **Schema:** Drift schema v3 · JSONL bundle schema v3.
+- **Repository status:** Private development · SHA-1 · LICENSE present (MIT).
 
 The original Python/FastAPI prototype is archived under `archive/python-prototype/` and is not part of the runtime path.
 
@@ -177,28 +181,6 @@ The signed Android APK pipeline lives at `.github/workflows/release-apk.yml`. It
 | **Versioning** | A tag `vX.Y.Z` produces a stable `vX.Y.Z` release. Branch/manual runs read the base version from `pubspec.yaml`: if that version's tag does not exist yet, they publish a stable `v<version>` release; otherwise they publish a prerelease `v<version>-ci.<run_number>`. Build number is `10 + GITHUB_RUN_NUMBER`. |
 | **Publish** | Builds with `flutter build apk --release`, renames the output to `Driftline-<tag>.apk`, and publishes through `softprops/action-gh-release@v3` with generated release notes, prerelease flag, and the triggering commit pinned via `target_commitish`. |
 
-### Required repository secrets
-
-Configure these under **Settings → Secrets and variables → Actions**:
-
-- `ANDROID_KEYSTORE_BASE64`
-- `KEYSTORE_PASSWORD`
-- `KEY_ALIAS`
-- `KEY_PASSWORD`
-
-### Cutting a release
-
-1. Bump the version in `pubspec.yaml` and push to `main` for an automatic stable release when that version tag does not exist yet, or create a tag explicitly:
-
-   ```bash
-   git tag -a v0.1.0 -m "Driftline v0.1.0"
-   git push origin v0.1.0
-   ```
-
-2. Or trigger manually from **Actions → Release Android APK → Run workflow**. Manual runs follow the same version rule: stable when the version tag is new, otherwise a `-ci.<run_number>` prerelease.
-
-3. **Installing over an older local build:** uninstall any earlier locally built debug-signed APK once before installing the first CI-signed release APK. After that, future CI-signed releases update in place.
-
 ---
 
 <a id="privacy"></a>
@@ -215,6 +197,21 @@ Configure these under **Settings → Secrets and variables → Actions**:
 | **Local-only data** | `data/`, `exports/`, `personal/`, `backups/`, personal `*.jsonl` exports, `.env*` (except `.env.example`), and `IDEA.md` are gitignored. Only synthetic fixtures belong in Git. |
 
 Thoughts are sensitive personal data. Do not log raw thought content or send it to external services. See `AGENTS.md` and `.gitignore` for the full repository hygiene rules.
+
+---
+
+## Changelog
+
+Every feature and release is recorded here.
+
+### v0.1.1
+- Replaced the default Flutter launcher icon with the Driftline logo across Android (including adaptive icons) and Web.
+- Added automatic release builds on changes to main and version bumps.
+
+### v0.1.0
+- Initial signed Android APK release.
+- Completed Phase 1.5: on-device ONNX embeddings with deterministic fallback, unified 8 raw emotions, single-mode zero-text Vent, Blind-Until-Reviewed categorization, the 30-day Lenses, the full Overthinking Toolkit, and JSONL schema v3 sync.
+- Added the GitHub Actions signing and release workflow.
 
 ---
 
