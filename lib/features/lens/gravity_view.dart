@@ -267,8 +267,7 @@ class GravityView extends StatelessWidget {
                   height: 9,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color:
-                        clusterColors[cluster.id] ?? DriftColors.textMuted,
+                    color: clusterColors[cluster.id] ?? DriftColors.textMuted,
                   ),
                 ),
                 label: Text('${cluster.label} · ${cluster.size}'),

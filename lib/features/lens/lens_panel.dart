@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/driftline_controller.dart';
@@ -23,11 +25,101 @@ class LensPanel extends StatefulWidget {
 
 class _LensPanelState extends State<LensPanel> {
   final LensController _controller = LensController();
+  final Set<String> _autoOpenedUnpackIds = {};
+  Timer? _unpackTimer;
+  bool _unpackSheetOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.app.addListener(_onAppChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _syncUnpackSchedule());
+  }
+
+  @override
+  void didUpdateWidget(covariant LensPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.app != widget.app) {
+      oldWidget.app.removeListener(_onAppChanged);
+      widget.app.addListener(_onAppChanged);
+      _syncUnpackSchedule();
+    }
+  }
 
   @override
   void dispose() {
+    widget.app.removeListener(_onAppChanged);
+    _unpackTimer?.cancel();
     _controller.dispose();
     super.dispose();
+  }
+
+  void _onAppChanged() => _syncUnpackSchedule();
+
+  void _syncUnpackSchedule() {
+    _unpackTimer?.cancel();
+    _unpackTimer = null;
+    if (!mounted) return;
+    final now = widget.app.clock.now();
+    final parked = widget.app.parkedThoughts;
+    if (parked.isEmpty) return;
+    var hasDue = false;
+    DateTime? earliestFuture;
+    for (final thought in parked) {
+      final until = thought.parkedUntil;
+      if (until == null) continue;
+      if (!until.isAfter(now)) {
+        hasDue = true;
+      } else if (earliestFuture == null || until.isBefore(earliestFuture)) {
+        earliestFuture = until;
+      }
+    }
+    if (hasDue) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _maybeAutoOpenUnpack();
+      });
+    }
+    if (earliestFuture != null) {
+      final delay = earliestFuture.difference(now);
+      _unpackTimer = Timer(delay.isNegative ? Duration.zero : delay, () {
+        if (!mounted) return;
+        _maybeAutoOpenUnpack();
+        _syncUnpackSchedule();
+      });
+    }
+  }
+
+  void _maybeAutoOpenUnpack() {
+    if (!mounted || _unpackSheetOpen) return;
+    final due = widget.app.dueParkedThoughts;
+    if (due.isEmpty) return;
+    if (due.every((thought) => _autoOpenedUnpackIds.contains(thought.id))) {
+      return;
+    }
+    _autoOpenedUnpackIds.addAll(due.map((thought) => thought.id));
+    _openUnpackSheet(thoughts: due);
+  }
+
+  Future<void> _openUnpackSheet({List<Thought>? thoughts}) async {
+    if (_unpackSheetOpen || !mounted) return;
+    final queue = thoughts ?? widget.app.parkedThoughts;
+    if (queue.isEmpty) return;
+    _unpackSheetOpen = true;
+    try {
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: DriftColors.surface,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+        builder: (context) =>
+            _UnpackSheet(app: widget.app, initialThoughts: queue),
+      );
+    } finally {
+      _unpackSheetOpen = false;
+      if (mounted) _syncUnpackSchedule();
+    }
   }
 
   IconData _iconFor(LensKind lens) {
@@ -48,15 +140,17 @@ class _LensPanelState extends State<LensPanel> {
     final app = widget.app;
     final theme = Theme.of(context);
     return ListenableBuilder(
-      listenable: _controller,
+      listenable: Listenable.merge([_controller, app]),
       builder: (context, _) {
         final selected = _controller.selected;
         final focusedCluster = _controller.focusedClusterId;
+        final parked = app.parkedThoughts;
         final unreviewed =
             app.allThoughts
                 .where(
                   (thought) =>
                       !thought.isDeleted &&
+                      !thought.isParkedOrFaded &&
                       thought.reviewStatus == ReviewStatus.unreviewed &&
                       thought.ventMode != VentMode.vent,
                 )
@@ -81,20 +175,35 @@ class _LensPanelState extends State<LensPanel> {
               'Quiet mode: nothing here is a score, streak, or verdict.',
               style: theme.textTheme.labelSmall,
             ),
-            if (unreviewed.isNotEmpty) ...[
+            if (unreviewed.isNotEmpty || parked.isNotEmpty) ...[
               const SizedBox(height: 10),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: InkWell(
-                  key: const ValueKey('lens-review-pill'),
-                  onTap: () => widget.onInspect(unreviewed.first.id),
-                  borderRadius: BorderRadius.circular(999),
-                  child: QuietPill(
-                    label: 'Review (${unreviewed.length})',
-                    icon: Icons.rate_review_outlined,
-                    color: DriftColors.accent,
-                  ),
-                ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (unreviewed.isNotEmpty)
+                    InkWell(
+                      key: const ValueKey('lens-review-pill'),
+                      onTap: () => widget.onInspect(unreviewed.first.id),
+                      borderRadius: BorderRadius.circular(999),
+                      child: QuietPill(
+                        label: 'Review (${unreviewed.length})',
+                        icon: Icons.rate_review_outlined,
+                        color: DriftColors.accent,
+                      ),
+                    ),
+                  if (parked.isNotEmpty)
+                    InkWell(
+                      key: const ValueKey('lens-unpack-pill'),
+                      onTap: () => _openUnpackSheet(thoughts: parked),
+                      borderRadius: BorderRadius.circular(999),
+                      child: QuietPill(
+                        label: 'Unpack (${parked.length})',
+                        icon: Icons.inbox_outlined,
+                        color: DriftColors.accent,
+                      ),
+                    ),
+                ],
               ),
             ],
             const SizedBox(height: 16),
@@ -254,6 +363,166 @@ class _LensPanelState extends State<LensPanel> {
           ],
         );
       },
+    );
+  }
+}
+
+class _UnpackSheet extends StatefulWidget {
+  const _UnpackSheet({required this.app, required this.initialThoughts});
+
+  final DriftlineController app;
+  final List<Thought> initialThoughts;
+
+  @override
+  State<_UnpackSheet> createState() => _UnpackSheetState();
+}
+
+class _UnpackSheetState extends State<_UnpackSheet> {
+  late final List<Thought> _queue = [...widget.initialThoughts];
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _resolve(Thought thought, {required bool stillMatters}) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (stillMatters) {
+        await widget.app.promoteParkedThought(thought.id);
+      } else {
+        await widget.app.markThoughtFaded(thought.id);
+      }
+      if (!mounted) return;
+      if (_queue.length <= 1) {
+        Navigator.of(context).pop();
+        return;
+      }
+      setState(() {
+        _queue.removeWhere((item) => item.id == thought.id);
+        _busy = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = 'Could not unpack that thought just now.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final thought = _queue.isEmpty ? null : _queue.first;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 42,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: DriftColors.outline,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Unpack (${_queue.length})',
+                    style: theme.textTheme.titleLarge,
+                  ),
+                ),
+                IconButton(
+                  key: const ValueKey('unpack-close'),
+                  tooltip: 'Close unpack',
+                  onPressed: _busy ? null : () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close, size: 20),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Parked thoughts, held lightly. Keep what still matters; let '
+              'the rest fade.',
+              style: theme.textTheme.bodySmall,
+            ),
+            if (thought != null) ...[
+              const SizedBox(height: 16),
+              Container(
+                key: ValueKey('unpack-card-${thought.id}'),
+                width: double.infinity,
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: DriftColors.surfaceRaised.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: DriftColors.outline),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      thought.preview,
+                      key: const ValueKey('unpack-card-preview'),
+                      style: theme.textTheme.bodyLarge,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      thought.isVent
+                          ? 'Released pulse'
+                          : 'Emotion: ${thought.emotion.label}',
+                      style: theme.textTheme.labelSmall,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  key: const ValueKey('unpack-faded'),
+                  onPressed: _busy
+                      ? null
+                      : () => _resolve(thought, stillMatters: false),
+                  icon: const Icon(Icons.waves_outlined, size: 17),
+                  label: const Text('Lost its charge'),
+                ),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  key: const ValueKey('unpack-promote'),
+                  onPressed: _busy
+                      ? null
+                      : () => _resolve(thought, stillMatters: true),
+                  icon: const Icon(Icons.auto_awesome_outlined, size: 17),
+                  label: const Text('Still matters'),
+                ),
+              ),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                _error!,
+                key: const ValueKey('unpack-error'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: DriftColors.danger,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }

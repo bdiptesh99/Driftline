@@ -17,6 +17,7 @@ class CaptureController extends ChangeNotifier {
   RawEmotion? mood;
   bool moodTrayOpen = false;
   bool ventEnabled = false;
+  bool parkEnabled = false;
   bool submitting = false;
   bool justReleased = false;
   String? error;
@@ -51,6 +52,13 @@ class CaptureController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setParkEnabled(bool enabled) {
+    parkEnabled = enabled;
+    if (enabled) justReleased = false;
+    confirmation = null;
+    notifyListeners();
+  }
+
   void dismissConfirmation() {
     confirmation = null;
     notifyListeners();
@@ -70,13 +78,18 @@ class CaptureController extends ChangeNotifier {
     notifyListeners();
     try {
       final wasVent = ventEnabled;
+      final wasPark = parkEnabled;
       final selectedMood = mood;
       final saved = await app.captureThought(
         content: raw,
         ventMode: wasVent ? VentMode.vent : VentMode.none,
         emotion: selectedMood?.wire,
+        park: wasPark,
       );
-      if (wasVent) {
+      if (wasPark) {
+        confirmation = 'Parked · Returns at ${app.unpackWindowLabel}';
+        justReleased = false;
+      } else if (wasVent) {
         confirmation = 'Released · Logged as ${saved.emotion.label}';
         justReleased = true;
       } else {
@@ -87,6 +100,7 @@ class CaptureController extends ChangeNotifier {
       mood = null;
       moodTrayOpen = false;
       ventEnabled = false;
+      parkEnabled = false;
       submitting = false;
       notifyListeners();
       return true;

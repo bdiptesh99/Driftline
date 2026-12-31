@@ -189,6 +189,12 @@ class Thought {
   bool get isUserState => stateOrigin == StateOrigin.user;
   bool get isUserEmotion => emotionOrigin == EmotionOrigin.user;
 
+  /// Parked and faded thoughts keep their provenance but stay out of the
+  /// active lenses and inference graph until unpacked.
+  bool get isParked => parkStatus == ParkStatus.parked;
+  bool get isArchivedFaded => parkStatus == ParkStatus.archivedFaded;
+  bool get isParkedOrFaded => isParked || isArchivedFaded;
+
   String get displayContent {
     if (content != null) return content!;
     if (isVent) {

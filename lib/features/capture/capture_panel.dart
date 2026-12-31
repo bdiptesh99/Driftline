@@ -56,7 +56,12 @@ class _CapturePanelState extends State<CapturePanel> {
     final controller = _controller;
     final canSubmit = controller.hasText && !controller.submitting;
     final ventOn = controller.ventEnabled;
-    final actionLabel = ventOn ? 'Release' : 'Drop ↑';
+    final parkOn = controller.parkEnabled;
+    final actionLabel = parkOn
+        ? 'Park'
+        : ventOn
+        ? 'Release'
+        : 'Drop ↑';
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(20),
@@ -210,6 +215,17 @@ class _CapturePanelState extends State<CapturePanel> {
         ),
         const SizedBox(height: 8),
       ],
+      if (controller.parkEnabled) ...[
+        Text(
+          'Hidden from lenses until the next unpack window at '
+          '${controller.app.unpackWindowLabel} local time.',
+          key: const ValueKey('capture-park-note'),
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: DriftColors.accent,
+          ),
+        ),
+        const SizedBox(height: 8),
+      ],
       _CaptureToolbar(
         controller: controller,
         canSubmit: canSubmit,
@@ -331,6 +347,7 @@ class _CaptureToolbar extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final ventOn = controller.ventEnabled;
+    final parkOn = controller.parkEnabled;
     return Wrap(
       spacing: 6,
       runSpacing: 8,
@@ -371,16 +388,26 @@ class _CaptureToolbar extends StatelessWidget {
           visualDensity: VisualDensity.compact,
         ),
         Tooltip(
-          message: 'Park — coming next',
-          child: ActionChip(
+          message: 'Park until ${controller.app.unpackWindowLabel} local',
+          child: FilterChip(
             key: const ValueKey('capture-park'),
-            avatar: const Icon(
+            avatar: Icon(
               Icons.snooze_outlined,
               size: 15,
-              color: DriftColors.textMuted,
+              color: parkOn ? DriftColors.accent : DriftColors.textSecondary,
             ),
             label: const Text('Park'),
-            onPressed: null,
+            selected: parkOn,
+            showCheckmark: false,
+            onSelected: controller.submitting
+                ? null
+                : controller.setParkEnabled,
+            selectedColor: DriftColors.accent.withValues(alpha: 0.18),
+            side: BorderSide(
+              color: parkOn
+                  ? DriftColors.accent.withValues(alpha: 0.6)
+                  : DriftColors.outline,
+            ),
             visualDensity: VisualDensity.compact,
           ),
         ),
@@ -393,7 +420,14 @@ class _CaptureToolbar extends StatelessWidget {
                   height: 15,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : Icon(ventOn ? Icons.air : Icons.arrow_upward, size: 17),
+              : Icon(
+                  parkOn
+                      ? Icons.snooze
+                      : ventOn
+                      ? Icons.air
+                      : Icons.arrow_upward,
+                  size: 17,
+                ),
           label: Text(
             actionLabel,
             style: theme.textTheme.labelLarge?.copyWith(
@@ -402,8 +436,16 @@ class _CaptureToolbar extends StatelessWidget {
           ),
           style: FilledButton.styleFrom(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            backgroundColor: ventOn ? DriftColors.warm : null,
-            foregroundColor: ventOn ? const Color(0xFF1B1505) : null,
+            backgroundColor: parkOn
+                ? DriftColors.accent
+                : ventOn
+                ? DriftColors.warm
+                : null,
+            foregroundColor: parkOn
+                ? const Color(0xFF07110E)
+                : ventOn
+                ? const Color(0xFF1B1505)
+                : null,
           ),
         ),
       ],

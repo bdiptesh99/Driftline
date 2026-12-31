@@ -91,6 +91,8 @@ class ThoughtRepository {
     double? emotionConfidence,
     ThoughtSource source = ThoughtSource.capture,
     bool isDeleted = false,
+    ParkStatus parkStatus = ParkStatus.none,
+    DateTime? parkedUntil,
   }) async {
     final clean = validateThoughtContent(content);
     validateTemperature(temperature);
@@ -98,6 +100,7 @@ class ThoughtRepository {
     final created = ensureUtc(createdAt);
     final updated = ensureUtc(updatedAt ?? created);
     final stateAt = ensureUtc(stateUpdatedAt ?? updated);
+    final parked = parkedUntil == null ? null : ensureUtc(parkedUntil);
     final resolvedEmotion = emotion ?? legacyTemperatureToEmotion(temperature);
     final resolvedOrigin =
         emotionOrigin ??
@@ -123,7 +126,8 @@ class ThoughtRepository {
           inferredEmotion: Value(resolvedEmotion.wire),
           inferredState: Value(state.wire),
           reviewStatus: const Value('unreviewed'),
-          parkStatus: const Value('none'),
+          parkStatus: Value(parkStatus.wire),
+          parkedUntil: Value(parked),
         ),
       );
       await _derived.insertDerived(
@@ -158,12 +162,15 @@ class ThoughtRepository {
     DateTime? stateUpdatedAt,
     int? temperature,
     ThoughtSource source = ThoughtSource.capture,
+    ParkStatus parkStatus = ParkStatus.none,
+    DateTime? parkedUntil,
   }) async {
     validateTemperature(temperature);
     final thoughtId = id ?? newUuid();
     final created = ensureUtc(createdAt);
     final resolvedPulseAt = ensureUtc(pulseAt ?? created);
     final stateAt = ensureUtc(stateUpdatedAt ?? created);
+    final parked = parkedUntil == null ? null : ensureUtc(parkedUntil);
     final pulseEmotion =
         RawEmotion.tryParse(pulse.emotion) ?? emotion ?? RawEmotion.neutral;
     final resolvedEmotion = emotion ?? pulseEmotion;
@@ -186,7 +193,8 @@ class ThoughtRepository {
           inferredEmotion: Value(resolvedEmotion.wire),
           inferredState: Value(state.wire),
           reviewStatus: const Value('unreviewed'),
-          parkStatus: const Value('none'),
+          parkStatus: Value(parkStatus.wire),
+          parkedUntil: Value(parked),
         ),
       );
       await _thoughts.insertPulse(

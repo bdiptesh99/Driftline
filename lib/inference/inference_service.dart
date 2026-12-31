@@ -147,6 +147,7 @@ class InferenceService {
     VentMode ventMode = VentMode.none,
     String? emotion,
     DateTime? now,
+    DateTime? parkedUntil,
   }) async {
     final effectiveNow = ensureUtc(now ?? clock.now());
     final clean = validateThoughtContent(content);
@@ -165,6 +166,10 @@ class InferenceService {
         ? EmotionOrigin.user
         : EmotionOrigin.inferred;
     final confidence = inferred?.confidence;
+    final parkedStatus = parkedUntil == null
+        ? ParkStatus.none
+        : ParkStatus.parked;
+    final parkedAt = parkedUntil == null ? null : ensureUtc(parkedUntil);
 
     late final Thought recorded;
     switch (ventMode) {
@@ -182,6 +187,8 @@ class InferenceService {
           emotionOrigin: origin,
           emotionConfidence: confidence,
           source: ThoughtSource.capture,
+          parkStatus: parkedStatus,
+          parkedUntil: parkedAt,
         );
       case VentMode.vent:
         // Literal text stays in memory only to derive the pulse. Nothing from
@@ -200,6 +207,8 @@ class InferenceService {
           createdAt: effectiveNow,
           temperature: temperature,
           source: ThoughtSource.capture,
+          parkStatus: parkedStatus,
+          parkedUntil: parkedAt,
         );
     }
 
@@ -212,10 +221,10 @@ class InferenceService {
   Future<InferenceRunResult> runInference({DateTime? now}) async {
     final effectiveNow = ensureUtc(now ?? clock.now());
     final since = effectiveNow.subtract(Duration(days: windowDays));
-    final windowThoughts = await thoughts.listThoughts(
+    final windowThoughts = (await thoughts.listThoughts(
       since: since,
       until: effectiveNow,
-    );
+    )).where((thought) => !thought.isParkedOrFaded).toList();
     var suggestions = generateEdgeSuggestions(windowThoughts, config: config);
 
     final extra = enricher.enrich(windowThoughts, suggestions);
@@ -262,7 +271,9 @@ class InferenceService {
   }
 
   Future<void> _doRefreshStaleEmbeddings(DateTime now) async {
-    final activeThoughts = await thoughts.listThoughts();
+    final activeThoughts = (await thoughts.listThoughts())
+        .where((thought) => !thought.isParkedOrFaded)
+        .toList();
     final documents = <String, String>{
       for (final thought in activeThoughts)
         if (thought.content != null) thought.id: thought.content!,

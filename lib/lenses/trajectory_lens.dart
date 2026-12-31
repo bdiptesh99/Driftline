@@ -16,7 +16,11 @@ TrajectoryLens buildTrajectory(
   Map<String, String>? clusterLabels,
 }) {
   final bounds = windowBounds(now, days);
-  final windowThoughts = thoughtsInWindow(thoughts, bounds.start, bounds.end);
+  final windowThoughts = thoughtsInWindow(
+    thoughts,
+    bounds.start,
+    bounds.end,
+  ).where((thought) => !thought.isParkedOrFaded).toList();
   final clustering = clusterThoughts(
     windowThoughts,
     now: bounds.end,

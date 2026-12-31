@@ -87,7 +87,7 @@ void main() {
     expect(field.controller!.text, isEmpty);
   });
 
-  testWidgets('vent tint, release toast, private pulse, reset, and Park stub', (
+  testWidgets('vent tint, release toast, private pulse, and reset', (
     tester,
   ) async {
     final controller = await pumpDriftline(tester);
@@ -97,14 +97,6 @@ void main() {
     expect(initialChip.selected, isFalse);
     expect(find.byKey(const ValueKey('capture-vent-note')), findsNothing);
     expect(find.text('Drop ↑'), findsOneWidget);
-    final park = tester.widget<ActionChip>(
-      find.byKey(const ValueKey('capture-park')),
-    );
-    expect(park.onPressed, isNull);
-    expect(find.byTooltip('Park — coming next'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('capture-park')));
-    await tester.pump();
-    expect(controller.allThoughts, isEmpty);
 
     await tester.tap(find.byKey(const ValueKey('capture-vent')));
     await tester.pumpAndSettle();

@@ -14,7 +14,11 @@ GravityLens buildGravity(
   Map<String, String>? clusterLabels,
 }) {
   final bounds = windowBounds(now, days);
-  final windowThoughts = thoughtsInWindow(thoughts, bounds.start, bounds.end);
+  final windowThoughts = thoughtsInWindow(
+    thoughts,
+    bounds.start,
+    bounds.end,
+  ).where((thought) => !thought.isParkedOrFaded).toList();
   final clustering = clusterThoughts(
     windowThoughts,
     now: bounds.end,
@@ -22,7 +26,9 @@ GravityLens buildGravity(
     embeddings: embeddings,
     labelOverrides: clusterLabels,
   );
-  final thoughtById = {for (final thought in windowThoughts) thought.id: thought};
+  final thoughtById = {
+    for (final thought in windowThoughts) thought.id: thought,
+  };
   final shown = clustering.clusters.take(maxGravityClusters).toList();
   final hidden = clustering.clusters.skip(maxGravityClusters).toList();
   final muted = [

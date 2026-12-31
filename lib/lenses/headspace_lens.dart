@@ -66,7 +66,7 @@ HeadspaceLens buildHeadspace(
     thoughts,
     bounds.start,
     bounds.end,
-  ).where((thought) => !thought.isVent).toList();
+  ).where((thought) => !thought.isVent && !thought.isParkedOrFaded).toList();
   final clustering = clusterThoughts(
     windowThoughts,
     now: bounds.end,

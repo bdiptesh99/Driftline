@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../../app/driftline_controller.dart';
 import '../../app/theme.dart';
+import '../../domain/park_schedule.dart';
 import '../../sync/jsonl_codec.dart';
 
 class SettingsDialog extends StatefulWidget {
@@ -17,15 +18,71 @@ class SettingsDialog extends StatefulWidget {
 
 class _SettingsDialogState extends State<SettingsDialog> {
   final TextEditingController _importController = TextEditingController();
+  late final TextEditingController _unpackController;
   String? _exported;
   String? _status;
   String? _error;
+  String? _unpackStatus;
+  String? _unpackError;
   bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _unpackController = TextEditingController(
+      text: widget.app.unpackWindowLabel,
+    );
+  }
 
   @override
   void dispose() {
     _importController.dispose();
+    _unpackController.dispose();
     super.dispose();
+  }
+
+  Future<void> _saveUnpackWindow({String? raw, bool showError = true}) async {
+    final parsed = tryParseUnpackWindow(raw ?? _unpackController.text);
+    if (parsed == null) {
+      if (showError && mounted) {
+        setState(() {
+          _unpackError = 'Use local 24-hour time like 18:30.';
+          _unpackStatus = null;
+        });
+      }
+      return;
+    }
+    if (parsed.hour != widget.app.unpackHour ||
+        parsed.minute != widget.app.unpackMinute) {
+      await widget.app.setDailyUnpackWindow(
+        hour: parsed.hour,
+        minute: parsed.minute,
+      );
+    }
+    if (!mounted) return;
+    final formatted = formatUnpackWindow(parsed.hour, parsed.minute);
+    if (_unpackController.text != formatted) {
+      _unpackController.value = TextEditingValue(
+        text: formatted,
+        selection: TextSelection.collapsed(offset: formatted.length),
+      );
+    }
+    setState(() {
+      _unpackError = null;
+      _unpackStatus = 'Daily unpack window set to $formatted (local time).';
+    });
+  }
+
+  void _onUnpackChanged(String value) {
+    final parsed = tryParseUnpackWindow(value);
+    if (parsed != null) {
+      _saveUnpackWindow(raw: value, showError: false);
+    } else if (_unpackError != null || _unpackStatus != null) {
+      setState(() {
+        _unpackError = null;
+        _unpackStatus = null;
+      });
+    }
   }
 
   Future<void> _prepareExport() async {
@@ -199,6 +256,79 @@ class _SettingsDialogState extends State<SettingsDialog> {
                                     if (mounted) setState(() {});
                                   },
                           ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Container(
+                      key: const ValueKey('settings-unpack-card'),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: DriftColors.surfaceRaised.withValues(alpha: 0.5),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: DriftColors.outline),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Daily unpack window',
+                            style: theme.textTheme.titleSmall,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Local time to revisit parked thoughts. No '
+                            'notifications — an Unpack pill waits quietly in '
+                            'Lens.',
+                            style: theme.textTheme.labelSmall,
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              SizedBox(
+                                width: 112,
+                                child: TextField(
+                                  key: const ValueKey('settings-unpack-window'),
+                                  controller: _unpackController,
+                                  keyboardType: TextInputType.datetime,
+                                  maxLength: 5,
+                                  onChanged: _onUnpackChanged,
+                                  onSubmitted: (_) => _saveUnpackWindow(),
+                                  decoration: const InputDecoration(
+                                    labelText: 'HH:MM',
+                                    counterText: '',
+                                    isDense: true,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              OutlinedButton(
+                                key: const ValueKey('settings-unpack-save'),
+                                onPressed: _busy ? null : _saveUnpackWindow,
+                                child: const Text('Save'),
+                              ),
+                            ],
+                          ),
+                          if (_unpackStatus != null) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              _unpackStatus!,
+                              key: const ValueKey('settings-unpack-status'),
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: DriftColors.accent,
+                              ),
+                            ),
+                          ],
+                          if (_unpackError != null) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              _unpackError!,
+                              key: const ValueKey('settings-unpack-error'),
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: DriftColors.danger,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),

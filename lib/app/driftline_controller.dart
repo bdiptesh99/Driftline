@@ -9,6 +9,7 @@ import '../data/repositories/thought_repository.dart';
 import '../domain/edge.dart';
 import '../domain/emotion.dart';
 import '../domain/lens_models.dart';
+import '../domain/park_schedule.dart';
 import '../domain/thought.dart';
 import '../domain/vent.dart';
 import '../features/nudges/nudge_policy.dart';
@@ -23,6 +24,7 @@ import '../sync/bundle_merger.dart';
 import '../sync/jsonl_codec.dart';
 
 const String nudgesOptInSettingKey = 'nudges_opt_in';
+const String dailyUnpackWindowSettingKey = 'daily_unpack_window';
 
 /// Owns repositories, local inference, lens projections and app preferences.
 class DriftlineController extends ChangeNotifier {
@@ -100,7 +102,44 @@ class DriftlineController extends ChangeNotifier {
   String? nudgeMessage;
   bool fixtureSeeded = false;
 
+  /// Local-time Daily Unpack Window, defaulting to 18:30.
+  int unpackHour = defaultUnpackHour;
+  int unpackMinute = defaultUnpackMinute;
+
   bool get initialized => _initialized;
+  String get unpackWindowLabel => formatUnpackWindow(unpackHour, unpackMinute);
+
+  /// Non-deleted parked thoughts waiting for unpack, soonest deadline first.
+  List<Thought> get parkedThoughts {
+    final parked = allThoughts
+        .where((thought) => !thought.isDeleted && thought.isParked)
+        .toList();
+    parked.sort((a, b) {
+      final aUntil = a.parkedUntil;
+      final bUntil = b.parkedUntil;
+      if (aUntil != null && bUntil != null) {
+        final byUntil = aUntil.compareTo(bUntil);
+        if (byUntil != 0) return byUntil;
+      } else if (aUntil != null) {
+        return -1;
+      } else if (bUntil != null) {
+        return 1;
+      }
+      return a.createdAt.compareTo(b.createdAt);
+    });
+    return parked;
+  }
+
+  /// Parked thoughts whose unpack deadline has arrived.
+  List<Thought> get dueParkedThoughts {
+    final now = clock.now();
+    return parkedThoughts
+        .where(
+          (thought) =>
+              thought.parkedUntil != null && !thought.parkedUntil!.isAfter(now),
+        )
+        .toList();
+  }
 
   /// Loads saved preferences, optionally seeds the synthetic fixture into an
   /// empty vault, and computes the first lens projections.
@@ -113,6 +152,12 @@ class DriftlineController extends ChangeNotifier {
       final stored = await thoughts.getSetting(nudgesOptInSettingKey);
       nudgesOptIn = stored == 'true';
       nudgePolicy.setOptIn(nudgesOptIn);
+      final unpackStored = await thoughts.getSetting(
+        dailyUnpackWindowSettingKey,
+      );
+      final unpackWindow = parseUnpackWindow(unpackStored);
+      unpackHour = unpackWindow.hour;
+      unpackMinute = unpackWindow.minute;
       await inference.initializeEngine();
       if (autoSeed) {
         final result = await fixtureLoader.seedIfEmptyFromAsset(
@@ -188,19 +233,27 @@ class DriftlineController extends ChangeNotifier {
     if (prompt != null) nudgeMessage = prompt;
   }
 
-  /// Captures a new thought (regular or vented) and refreshes lenses.
+  /// Captures a new thought (regular or vented) and refreshes lenses. When
+  /// [park] is true the thought is saved parked until the next local Daily
+  /// Unpack Window.
   Future<Thought> captureThought({
     required String content,
     int? temperature,
     VentMode ventMode = VentMode.none,
     String? emotion,
+    bool park = false,
   }) async {
+    final now = clock.now();
+    final parkedUntil = park
+        ? nextUnpackOccurrence(now, hour: unpackHour, minute: unpackMinute)
+        : null;
     final recorded = await inference.captureThought(
       content: content,
       temperature: temperature,
       ventMode: ventMode,
       emotion: emotion,
-      now: clock.now(),
+      now: now,
+      parkedUntil: parkedUntil,
     );
     await refresh();
     return recorded;
@@ -267,6 +320,41 @@ class DriftlineController extends ChangeNotifier {
       await _reload();
     }
     notifyListeners();
+  }
+
+  Future<void> setDailyUnpackWindow({
+    required int hour,
+    required int minute,
+  }) async {
+    if (hour < 0 || hour > 23) {
+      throw ArgumentError.value(hour, 'hour', 'must be 0..23');
+    }
+    if (minute < 0 || minute > 59) {
+      throw ArgumentError.value(minute, 'minute', 'must be 0..59');
+    }
+    unpackHour = hour;
+    unpackMinute = minute;
+    await thoughts.setSetting(
+      dailyUnpackWindowSettingKey,
+      formatUnpackWindow(hour, minute),
+    );
+    notifyListeners();
+  }
+
+  /// Unpack choice "Lost its charge": archive faded, keeping provenance and
+  /// staying hidden from active lenses.
+  Future<void> markThoughtFaded(String thoughtId) async {
+    await thoughts.markArchivedFaded(thoughtId, now: clock.now());
+    await refresh();
+  }
+
+  /// Unpack choice "Still matters": promote back into active review and
+  /// trigger embedding/clustering inference.
+  Future<void> promoteParkedThought(String thoughtId) async {
+    final now = clock.now();
+    await thoughts.promoteThought(thoughtId, now: now);
+    await inference.runInference(now: now);
+    await refresh();
   }
 
   /// Edges touching a thought, quiet-inspector order.
