@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:crypto/crypto.dart';
 
+import '../domain/emotion.dart';
 import '../domain/thought.dart';
 import 'similarity.dart';
 
@@ -601,6 +602,128 @@ Map<String, Cluster> clusterLookup(ClusteringResult clustering) {
     }
   }
   return lookup;
+}
+
+/// Silent loop detection thresholds and vocabulary.
+const int loopDetectionWindowDays = 14;
+const int activeLoopClusterWindowDays = 30;
+const int minLoopThoughts = 3;
+
+const Set<RawEmotion> unsettledLoopEmotions = {
+  RawEmotion.anxious,
+  RawEmotion.frustrated,
+  RawEmotion.drained,
+  RawEmotion.sad,
+};
+
+/// A recurring, unsettled cluster that may deserve one quiet move card.
+class LoopCandidate {
+  const LoopCandidate({
+    required this.clusterId,
+    required this.label,
+    required this.thoughtIds,
+    required this.count,
+    required this.days,
+  });
+
+  final String clusterId;
+  final String label;
+  final List<String> thoughtIds;
+  final int count;
+  final int days;
+
+  String get prompt =>
+      "You've circled $label $count times in $days days. "
+      'Is there a move you can make in the next 24 hours?';
+}
+
+bool isLoopProneThought(Thought thought) {
+  if (thought.isDeleted || thought.isParkedOrFaded || thought.isVent) {
+    return false;
+  }
+  return thought.state == ThoughtState.tension ||
+      unsettledLoopEmotions.contains(thought.emotion);
+}
+
+/// Detects active recurring loops: clusters with at least [minThoughts]
+/// Tension/unsettled thoughts inside the last [windowDays], with no linked
+/// Decision thought and no active snooze.
+List<LoopCandidate> detectLoopCandidates(
+  List<Thought> thoughts, {
+  required DateTime now,
+  int windowDays = loopDetectionWindowDays,
+  int minThoughts = minLoopThoughts,
+  Map<String, List<double>>? embeddings,
+  Map<String, String>? labelOverrides,
+  Set<String> snoozedClusterIds = const {},
+  Set<String> linkedDecisionThoughtIds = const {},
+}) {
+  final end = now.toUtc();
+  final recentStart = end.subtract(Duration(days: windowDays));
+  final clusterStart = end.subtract(
+    Duration(days: activeLoopClusterWindowDays),
+  );
+  final active = thoughts
+      .where(
+        (thought) =>
+            !thought.isDeleted &&
+            !thought.isParkedOrFaded &&
+            !thought.isVent &&
+            !thought.createdAt.isBefore(clusterStart) &&
+            !thought.createdAt.isAfter(end),
+      )
+      .toList();
+  final recentCount = active
+      .where((thought) => !thought.createdAt.isBefore(recentStart))
+      .length;
+  if (recentCount < minThoughts) return const [];
+  final clustering = clusterThoughts(
+    active,
+    now: end,
+    windowDays: activeLoopClusterWindowDays,
+    embeddings: embeddings,
+    labelOverrides: labelOverrides,
+  );
+  final byId = {for (final thought in active) thought.id: thought};
+  final candidates = <LoopCandidate>[];
+  for (final cluster in clustering.clusters) {
+    if (snoozedClusterIds.contains(cluster.id)) continue;
+    final members = [
+      for (final thoughtId in cluster.thoughtIds)
+        if (byId[thoughtId] != null) byId[thoughtId]!,
+    ];
+    final linkedToDecision = members.any(
+      (thought) =>
+          thought.state == ThoughtState.decision ||
+          linkedDecisionThoughtIds.contains(thought.id),
+    );
+    if (linkedToDecision) continue;
+    final loopMembers = members
+        .where(
+          (thought) =>
+              !thought.createdAt.isBefore(recentStart) &&
+              isLoopProneThought(thought),
+        )
+        .toList();
+    if (loopMembers.length < minThoughts) continue;
+    candidates.add(
+      LoopCandidate(
+        clusterId: cluster.id,
+        label: cluster.label,
+        thoughtIds: [for (final thought in loopMembers) thought.id],
+        count: loopMembers.length,
+        days: windowDays,
+      ),
+    );
+  }
+  candidates.sort((a, b) {
+    final byCount = b.count.compareTo(a.count);
+    if (byCount != 0) return byCount;
+    final byLabel = a.label.compareTo(b.label);
+    if (byLabel != 0) return byLabel;
+    return a.clusterId.compareTo(b.clusterId);
+  });
+  return candidates;
 }
 
 enum _ClusterEntryKind { sparse, dense }

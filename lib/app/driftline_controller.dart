@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 
 import '../core/clock.dart';
@@ -13,6 +15,7 @@ import '../domain/park_schedule.dart';
 import '../domain/thought.dart';
 import '../domain/vent.dart';
 import '../features/nudges/nudge_policy.dart';
+import '../inference/clustering.dart';
 import '../inference/embeddings_adapter.dart';
 import '../inference/inference_service.dart';
 import '../inference/onnx_embeddings_adapter.dart';
@@ -25,6 +28,30 @@ import '../sync/jsonl_codec.dart';
 
 const String nudgesOptInSettingKey = 'nudges_opt_in';
 const String dailyUnpackWindowSettingKey = 'daily_unpack_window';
+const String loopDecisionLinksSettingKey = 'loop_decision_links';
+const int maxQuietCardsPerSession = 1;
+
+/// Reusable per-session budget for quiet cards. Later prompts share this slot.
+class QuietCardSlot {
+  QuietCardSlot({this.maxCards = maxQuietCardsPerSession});
+
+  final int maxCards;
+  int _claimed = 0;
+
+  int get claimedCount => _claimed;
+  bool get isAvailable => _claimed < maxCards;
+  bool get isUsed => _claimed >= maxCards;
+
+  bool claim() {
+    if (_claimed >= maxCards) return false;
+    _claimed++;
+    return true;
+  }
+
+  void reset() {
+    _claimed = 0;
+  }
+}
 
 /// Owns repositories, local inference, lens projections and app preferences.
 class DriftlineController extends ChangeNotifier {
@@ -101,6 +128,9 @@ class DriftlineController extends ChangeNotifier {
   bool nudgesOptIn = false;
   String? nudgeMessage;
   bool fixtureSeeded = false;
+  final QuietCardSlot quietCardSlot = QuietCardSlot();
+  LoopCandidate? loopCard;
+  Set<String> snoozedLoopClusterIds = const {};
 
   /// Local-time Daily Unpack Window, defaulting to 18:30.
   int unpackHour = defaultUnpackHour;
@@ -186,6 +216,37 @@ class DriftlineController extends ChangeNotifier {
     allThoughts = await thoughts.listThoughts();
     allEdges = await edges.listEdges();
     clusterLabels = await thoughts.clusterLabelOverrides();
+    final activeSnoozes = await thoughts.listLoopSnoozes(
+      activeOnly: true,
+      now: now,
+    );
+    snoozedLoopClusterIds = {
+      for (final snooze in activeSnoozes) snooze.clusterKey,
+    };
+    final decisionLinks = _decodeLoopDecisionLinks(
+      await thoughts.getSetting(loopDecisionLinksSettingKey),
+    );
+    final decisionIds = {
+      for (final thought in allThoughts)
+        if (!thought.isDeleted &&
+            !thought.isParkedOrFaded &&
+            thought.state == ThoughtState.decision)
+          thought.id,
+    };
+    final linkedDecisionThoughtIds = <String>{...decisionIds};
+    for (final edge in allEdges) {
+      if (edge.isDeleted || edge.status != EdgeStatus.accepted) continue;
+      if (decisionIds.contains(edge.fromThoughtId)) {
+        linkedDecisionThoughtIds.add(edge.toThoughtId);
+      }
+      if (decisionIds.contains(edge.toThoughtId)) {
+        linkedDecisionThoughtIds.add(edge.fromThoughtId);
+      }
+    }
+    final resolvedLinkClusters = {
+      for (final entry in decisionLinks.entries)
+        if (decisionIds.contains(entry.value)) entry.key,
+    };
     Map<String, List<double>>? embeddings;
     if (inference.usesDenseEmbeddings) {
       final loaded = await thoughts.embeddingVectors(
@@ -231,6 +292,51 @@ class DriftlineController extends ChangeNotifier {
       anchorCount: temperature!.anchors.length,
     );
     if (prompt != null) nudgeMessage = prompt;
+    _refreshLoopCard(
+      now: now,
+      embeddings: embeddings,
+      suppressedClusterIds: {...snoozedLoopClusterIds, ...resolvedLinkClusters},
+      linkedDecisionThoughtIds: linkedDecisionThoughtIds,
+    );
+  }
+
+  Map<String, String> _decodeLoopDecisionLinks(String? raw) {
+    if (raw == null || raw.isEmpty) return {};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        return {
+          for (final entry in decoded.entries)
+            if (entry.value is String) entry.key: entry.value as String,
+        };
+      }
+    } catch (_) {
+      // Ignore malformed local metadata and fall back to no links.
+    }
+    return {};
+  }
+
+  void _refreshLoopCard({
+    required DateTime now,
+    required Map<String, List<double>>? embeddings,
+    required Set<String> suppressedClusterIds,
+    required Set<String> linkedDecisionThoughtIds,
+  }) {
+    if (!nudgesOptIn) return;
+    if (loopCard != null) return;
+    if (!quietCardSlot.isAvailable) return;
+    final candidates = detectLoopCandidates(
+      allThoughts,
+      now: now,
+      embeddings: embeddings,
+      labelOverrides: clusterLabels,
+      snoozedClusterIds: suppressedClusterIds,
+      linkedDecisionThoughtIds: linkedDecisionThoughtIds,
+    );
+    if (candidates.isEmpty) return;
+    if (quietCardSlot.claim()) {
+      loopCard = candidates.first;
+    }
   }
 
   /// Captures a new thought (regular or vented) and refreshes lenses. When
@@ -354,6 +460,42 @@ class DriftlineController extends ChangeNotifier {
     final now = clock.now();
     await thoughts.promoteThought(thoughtId, now: now);
     await inference.runInference(now: now);
+    await refresh();
+  }
+
+  /// Loop card "Yes": persists a reviewed Decision thought linked to the
+  /// cluster. Uses the one quiet-card slot for this session.
+  Future<Thought> submitLoopNextStep({
+    required String clusterId,
+    required String nextStep,
+  }) async {
+    final clean = nextStep.trim();
+    if (clean.isEmpty) {
+      throw ArgumentError('Next step must not be empty.');
+    }
+    final now = clock.now();
+    final recorded = await inference.captureThought(content: clean, now: now);
+    final reviewed = await thoughts.saveBlindReview(
+      recorded.id,
+      state: ThoughtState.decision,
+      now: now,
+    );
+    final links = _decodeLoopDecisionLinks(
+      await thoughts.getSetting(loopDecisionLinksSettingKey),
+    );
+    links[clusterId] = reviewed.id;
+    await thoughts.setSetting(loopDecisionLinksSettingKey, jsonEncode(links));
+    loopCard = null;
+    await refresh();
+    return thoughts.getThought(reviewed.id);
+  }
+
+  /// Loop card "No": persists a 7-day snooze for the cluster and clears the
+  /// card. The active snooze also suppresses detection until it expires.
+  Future<void> setLoopDownForNow(String clusterId) async {
+    final now = clock.now();
+    await thoughts.saveLoopSnooze(clusterKey: clusterId, now: now);
+    loopCard = null;
     await refresh();
   }
 

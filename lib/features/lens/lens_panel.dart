@@ -7,6 +7,7 @@ import '../../app/theme.dart';
 import '../../app/widgets.dart';
 import '../../domain/thought.dart';
 import '../../domain/vent.dart';
+import '../../inference/clustering.dart';
 import 'gravity_view.dart';
 import 'headspace_view.dart';
 import 'lens_controller.dart';
@@ -206,6 +207,14 @@ class _LensPanelState extends State<LensPanel> {
                 ],
               ),
             ],
+            if (app.nudgesOptIn && app.loopCard != null) ...[
+              const SizedBox(height: 14),
+              _LoopMoveCard(
+                key: const ValueKey('lens-loop-card'),
+                app: app,
+                candidate: app.loopCard!,
+              ),
+            ],
             const SizedBox(height: 16),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -363,6 +372,189 @@ class _LensPanelState extends State<LensPanel> {
           ],
         );
       },
+    );
+  }
+}
+
+class _LoopMoveCard extends StatefulWidget {
+  const _LoopMoveCard({super.key, required this.app, required this.candidate});
+
+  final DriftlineController app;
+  final LoopCandidate candidate;
+
+  @override
+  State<_LoopMoveCard> createState() => _LoopMoveCardState();
+}
+
+class _LoopMoveCardState extends State<_LoopMoveCard> {
+  final TextEditingController _nextStepController = TextEditingController();
+  bool _yesOpen = false;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _nextStepController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _setDown() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.app.setLoopDownForNow(widget.candidate.clusterId);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = 'Could not set that down just now.';
+      });
+    }
+  }
+
+  Future<void> _submitNextStep() async {
+    if (_busy) return;
+    final raw = _nextStepController.text.trim();
+    if (raw.isEmpty) {
+      setState(() => _error = 'Write one small move first.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.app.submitLoopNextStep(
+        clusterId: widget.candidate.clusterId,
+        nextStep: raw,
+      );
+    } on ArgumentError catch (argument) {
+      if (!mounted) return;
+      final message = argument.message;
+      setState(() {
+        _busy = false;
+        _error = message is String ? message : 'That move could not be saved.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = 'Could not save that move just now.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      key: const ValueKey('loop-card'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: DriftColors.accent.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: DriftColors.accent.withValues(alpha: 0.2)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(top: 2),
+                child: Icon(
+                  Icons.loop_outlined,
+                  size: 16,
+                  color: DriftColors.accent,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  widget.candidate.prompt,
+                  key: const ValueKey('loop-card-copy'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: DriftColors.textPrimary,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (!_yesOpen)
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton(
+                  key: const ValueKey('loop-card-yes'),
+                  onPressed: _busy
+                      ? null
+                      : () => setState(() {
+                          _yesOpen = true;
+                          _error = null;
+                        }),
+                  child: const Text('Yes'),
+                ),
+                TextButton(
+                  key: const ValueKey('loop-card-set-down'),
+                  onPressed: _busy ? null : _setDown,
+                  child: const Text('Set it down for now'),
+                ),
+              ],
+            )
+          else ...[
+            TextField(
+              key: const ValueKey('loop-next-step-input'),
+              controller: _nextStepController,
+              enabled: !_busy,
+              maxLines: 1,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _submitNextStep(),
+              decoration: const InputDecoration(
+                hintText: 'Next step in the next 24 hours…',
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                TextButton(
+                  key: const ValueKey('loop-card-back'),
+                  onPressed: _busy
+                      ? null
+                      : () => setState(() {
+                          _yesOpen = false;
+                          _error = null;
+                        }),
+                  child: const Text('Back'),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(
+                  key: const ValueKey('loop-next-step-submit'),
+                  onPressed: _busy ? null : _submitNextStep,
+                  child: Text(_busy ? 'Saving…' : 'Save next step'),
+                ),
+              ],
+            ),
+          ],
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _error!,
+              key: const ValueKey('loop-card-error'),
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: DriftColors.danger,
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
