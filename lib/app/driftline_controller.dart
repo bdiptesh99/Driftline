@@ -304,9 +304,9 @@ class DriftlineController extends ChangeNotifier {
         .toList();
   }
 
-  /// Loads saved preferences, optionally seeds the synthetic fixture into an
-  /// empty vault, and computes the first lens projections.
-  Future<void> initialize({bool autoSeed = true}) async {
+  /// Loads saved preferences and computes the first lens projections. The
+  /// vault starts empty on first launch unless [autoSeed] is explicitly set.
+  Future<void> initialize({bool autoSeed = false}) async {
     if (_initialized) return;
     loading = true;
     error = null;

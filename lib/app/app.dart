@@ -24,12 +24,13 @@ class DriftlineApp extends StatefulWidget {
   const DriftlineApp({
     super.key,
     required this.controller,
-    this.autoSeed = true,
+    this.autoSeed = false,
   });
 
   final DriftlineController controller;
 
-  /// Seeds the synthetic fixture into an empty vault on first run.
+  /// Optionally seeds the synthetic fixture into an empty vault. Off by
+  /// default so a first launch always starts as a blank slate.
   final bool autoSeed;
 
   @override

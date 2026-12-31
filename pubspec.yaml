@@ -1,7 +1,7 @@
 name: driftline
 description: Local-first thought repository, inference engine, and 30-day mindspace observatory.
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.1.2+2
 
 environment:
   sdk: ^3.14.4

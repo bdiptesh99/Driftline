@@ -35,14 +35,14 @@
 
 <p align="center">
   <a href="https://github.com/bdiptesh99/Driftline/releases/latest">
-    <img alt="Latest release: v0.1.1" src="https://img.shields.io/badge/Latest%20release-v0.1.1-8FC7B0?style=for-the-badge&logo=android&logoColor=white&labelColor=0A1115">
+    <img alt="Latest release: v0.1.2" src="https://img.shields.io/badge/Latest%20release-v0.1.2-8FC7B0?style=for-the-badge&logo=android&logoColor=white&labelColor=0A1115">
   </a>
-  <img alt="App version: 0.1.1" src="https://img.shields.io/badge/App%20version-0.1.1-7FB5D6?style=for-the-badge&labelColor=0A1115">
+  <img alt="App version: 0.1.2" src="https://img.shields.io/badge/App%20version-0.1.2-7FB5D6?style=for-the-badge&labelColor=0A1115">
 </p>
 
-- **Latest release:** [Driftline v0.1.1](https://github.com/bdiptesh99/Driftline/releases/latest)
+- **Latest release:** [Driftline v0.1.2](https://github.com/bdiptesh99/Driftline/releases/latest)
 - **Download APK:** [Get the latest Android release](https://github.com/bdiptesh99/Driftline/releases/latest)
-- **App version:** `0.1.1`
+- **App version:** `0.1.2`
 
 ---
 
@@ -203,6 +203,9 @@ Thoughts are sensitive personal data. Do not log raw thought content or send it 
 ## Changelog
 
 Every feature and release is recorded here.
+
+### v0.1.2
+- First launch now opens with a blank vault; the synthetic demo fixture is no longer auto-seeded.
 
 ### v0.1.1
 - Replaced the default Flutter launcher icon with the Driftline logo across Android (including adaptive icons) and Web.
