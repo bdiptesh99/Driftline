@@ -7,7 +7,7 @@ import '../domain/emotion.dart';
 import '../domain/thought.dart';
 import '../domain/vent.dart';
 
-const int bundleSchemaVersion = 2;
+const int bundleSchemaVersion = 3;
 const int minSupportedBundleSchemaVersion = 1;
 const String bundleGenerator = 'driftline-flutter-phase1.5';
 const String defaultInferenceVersion = 'v0-rules-1';
@@ -48,6 +48,14 @@ class BundleThought {
     this.emotion = RawEmotion.neutral,
     this.emotionOrigin = EmotionOrigin.inferred,
     this.emotionConfidence,
+    this.reviewStatus = ReviewStatus.unreviewed,
+    this.reviewedAt,
+    this.userEmotion,
+    this.userState,
+    this.parkStatus = ParkStatus.none,
+    this.parkedUntil,
+    this.carriesReviewMetadata = false,
+    this.carriesParkMetadata = false,
   });
 
   final String id;
@@ -62,6 +70,19 @@ class BundleThought {
   final RawEmotion emotion;
   final EmotionOrigin emotionOrigin;
   final double? emotionConfidence;
+
+  /// Schema v3 blind-review state (absent in v1/v2 bundles).
+  final ReviewStatus reviewStatus;
+  final DateTime? reviewedAt;
+  final RawEmotion? userEmotion;
+  final ThoughtState? userState;
+
+  /// Schema v3 park lifecycle.
+  final ParkStatus parkStatus;
+  final DateTime? parkedUntil;
+
+  final bool carriesReviewMetadata;
+  final bool carriesParkMetadata;
 
   bool get isVent => ventMode != VentMode.none;
 }
@@ -109,6 +130,18 @@ class BundleStateOverride {
   final double? inferredTemperature;
 }
 
+class BundleClusterLabel {
+  const BundleClusterLabel({
+    required this.clusterId,
+    required this.label,
+    required this.updatedAt,
+  });
+
+  final String clusterId;
+  final String label;
+  final DateTime updatedAt;
+}
+
 class DecodedBundle {
   const DecodedBundle({
     required this.header,
@@ -120,6 +153,9 @@ class DecodedBundle {
     required this.footerThoughtCount,
     required this.footerEdgeCount,
     this.userEmotions = const [],
+    this.loopSnoozes = const [],
+    this.lookbackCheckIns = const [],
+    this.clusterLabels = const [],
   });
 
   final BundleHeader header;
@@ -128,12 +164,15 @@ class DecodedBundle {
   final List<BundleStateOverride> userStates;
   final List<BundleEmotionOverride> userEmotions;
   final List<Edge> edges;
+  final List<LoopSnooze> loopSnoozes;
+  final List<LookbackCheckIn> lookbackCheckIns;
+  final List<BundleClusterLabel> clusterLabels;
   final List<String> warnings;
   final int? footerThoughtCount;
   final int? footerEdgeCount;
 }
 
-/// Encodes and validates the JSONL sync bundle (schema v2, v1-compatible).
+/// Encodes and validates the JSONL sync bundle (schema v3, v1/v2-compatible).
 ///
 /// Privacy rules live here:
 /// - Released vents never include `content` or `content_hash`.
@@ -148,6 +187,9 @@ class JsonlBundleCodec {
     required DateTime exportedAt,
     String inferenceVersion = defaultInferenceVersion,
     String generator = bundleGenerator,
+    List<LoopSnooze> loopSnoozes = const [],
+    List<LookbackCheckIn> lookbackCheckIns = const [],
+    Map<String, String> clusterLabels = const {},
   }) {
     final orderedThoughts = [...thoughts]
       ..sort((a, b) {
@@ -190,6 +232,16 @@ class JsonlBundleCodec {
         'emotion': thought.emotion.wire,
         'emotion_origin': thought.emotionOrigin.wire,
         'emotion_confidence': thought.emotionConfidence,
+        'review_status': thought.reviewStatus.wire,
+        'reviewed_at': thought.reviewedAt == null
+            ? null
+            : formatUtcIso(thought.reviewedAt!),
+        'user_emotion': thought.userEmotion?.wire,
+        'user_state': thought.userState?.wire,
+        'park_status': thought.parkStatus.wire,
+        'parked_until': thought.parkedUntil == null
+            ? null
+            : formatUtcIso(thought.parkedUntil!),
       });
       lines.add(jsonEncode(line));
 
@@ -261,6 +313,56 @@ class JsonlBundleCodec {
       );
     }
 
+    final orderedSnoozes = [...loopSnoozes]
+      ..sort((a, b) {
+        final byTime = a.updatedAt.compareTo(b.updatedAt);
+        if (byTime != 0) return byTime;
+        return a.clusterKey.compareTo(b.clusterKey);
+      });
+    for (final snooze in orderedSnoozes) {
+      lines.add(
+        jsonEncode({
+          'type': 'loop_snooze',
+          'cluster_key': snooze.clusterKey,
+          'snoozed_until': formatUtcIso(snooze.snoozedUntil),
+          'updated_at': formatUtcIso(snooze.updatedAt),
+        }),
+      );
+    }
+
+    final orderedCheckIns = [...lookbackCheckIns]
+      ..sort((a, b) {
+        final byTime = a.checkedAt.compareTo(b.checkedAt);
+        if (byTime != 0) return byTime;
+        return a.id.compareTo(b.id);
+      });
+    for (final checkIn in orderedCheckIns) {
+      lines.add(
+        jsonEncode({
+          'type': 'lookback_checkin',
+          'id': checkIn.id,
+          'target_id': checkIn.targetId,
+          'outcome': checkIn.outcome.wire,
+          'checked_at': formatUtcIso(checkIn.checkedAt),
+        }),
+      );
+    }
+
+    final orderedLabels = clusterLabels.entries.toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
+    for (final entry in orderedLabels) {
+      final label = entry.value.trim();
+      if (entry.key.trim().isEmpty || label.isEmpty) continue;
+      lines.add(
+        jsonEncode({
+          'type': 'cluster_label',
+          'cluster_id': entry.key,
+          'label': label,
+          'updated_at': formatUtcIso(exportedAt),
+        }),
+      );
+    }
+
     lines.add(
       jsonEncode({
         'type': 'bundle_footer',
@@ -327,6 +429,9 @@ class JsonlBundleCodec {
     final userStates = <BundleStateOverride>[];
     final userEmotions = <BundleEmotionOverride>[];
     final edges = <Edge>[];
+    final loopSnoozes = <LoopSnooze>[];
+    final lookbackCheckIns = <LookbackCheckIn>[];
+    final clusterLabels = <BundleClusterLabel>[];
 
     for (var index = 1; index < bodyEnd; index++) {
       final entry = nonEmpty[index];
@@ -349,6 +454,12 @@ class JsonlBundleCodec {
           if (emotionLine != null) userEmotions.add(emotionLine);
         case 'edge':
           edges.add(_decodeEdge(map, entry.lineNumber));
+        case 'loop_snooze':
+          loopSnoozes.add(_decodeLoopSnooze(map, entry.lineNumber));
+        case 'lookback_checkin':
+          lookbackCheckIns.add(_decodeLookbackCheckIn(map, entry.lineNumber));
+        case 'cluster_label':
+          clusterLabels.add(_decodeClusterLabel(map, entry.lineNumber));
         case 'bundle_header':
           throw BundleFormatException(
             'Unexpected bundle_header at line ${entry.lineNumber}.',
@@ -373,11 +484,40 @@ class JsonlBundleCodec {
     for (final thought in thoughts) {
       if (thought.emotionOrigin == EmotionOrigin.user &&
           !explicitEmotionIds.contains(thought.id)) {
+        explicitEmotionIds.add(thought.id);
         userEmotions.add(
           BundleEmotionOverride(
             thoughtId: thought.id,
             emotion: thought.emotion,
             updatedAt: thought.updatedAt,
+          ),
+        );
+      }
+      if (thought.userEmotion != null &&
+          !explicitEmotionIds.contains(thought.id)) {
+        explicitEmotionIds.add(thought.id);
+        userEmotions.add(
+          BundleEmotionOverride(
+            thoughtId: thought.id,
+            emotion: thought.userEmotion!,
+            updatedAt: thought.updatedAt,
+          ),
+        );
+      }
+    }
+    final explicitStateIds = {
+      for (final override in userStates) override.thoughtId,
+    };
+    for (final thought in thoughts) {
+      if (thought.userState != null && !explicitStateIds.contains(thought.id)) {
+        explicitStateIds.add(thought.id);
+        userStates.add(
+          BundleStateOverride(
+            thoughtId: thought.id,
+            state: thought.userState!,
+            updatedAt: thought.updatedAt,
+            inferenceVersion: header.inferenceVersion,
+            inferredTemperature: null,
           ),
         );
       }
@@ -405,6 +545,9 @@ class JsonlBundleCodec {
       userStates: userStates,
       userEmotions: userEmotions,
       edges: edges,
+      loopSnoozes: loopSnoozes,
+      lookbackCheckIns: lookbackCheckIns,
+      clusterLabels: clusterLabels,
       warnings: warnings,
       footerThoughtCount: footerThoughtCount is int ? footerThoughtCount : null,
       footerEdgeCount: footerEdgeCount is int ? footerEdgeCount : null,
@@ -557,6 +700,78 @@ class JsonlBundleCodec {
           : EmotionOrigin.inferred;
     }
 
+    final carriesReviewMetadata =
+        map.containsKey('review_status') ||
+        map.containsKey('reviewed_at') ||
+        map.containsKey('user_emotion') ||
+        map.containsKey('user_state');
+    final carriesParkMetadata =
+        map.containsKey('park_status') || map.containsKey('parked_until');
+
+    var reviewStatus = ReviewStatus.unreviewed;
+    if (map.containsKey('review_status')) {
+      final rawStatus = map['review_status'];
+      if (rawStatus == ReviewStatus.unreviewed.wire) {
+        reviewStatus = ReviewStatus.unreviewed;
+      } else if (rawStatus == ReviewStatus.reviewed.wire) {
+        reviewStatus = ReviewStatus.reviewed;
+      } else {
+        throw BundleFormatException(
+          'Thought line $lineNumber has an invalid review_status "$rawStatus".',
+        );
+      }
+    }
+    DateTime? reviewedAt;
+    if (map['reviewed_at'] != null) {
+      reviewedAt = tryParseUtc(map['reviewed_at']);
+      if (reviewedAt == null) {
+        throw BundleFormatException(
+          'Thought line $lineNumber has an invalid reviewed_at.',
+        );
+      }
+    }
+    RawEmotion? userEmotion;
+    if (map['user_emotion'] != null) {
+      final raw = map['user_emotion'];
+      userEmotion = raw is String ? RawEmotion.tryParse(raw) : null;
+      if (userEmotion == null) {
+        throw BundleFormatException(
+          'Thought line $lineNumber has an invalid user_emotion "$raw".',
+        );
+      }
+    }
+    ThoughtState? userState;
+    if (map['user_state'] != null) {
+      final raw = map['user_state'];
+      userState = raw is String ? ThoughtState.tryParse(raw) : null;
+      if (userState == null) {
+        throw BundleFormatException(
+          'Thought line $lineNumber has an invalid user_state "$raw".',
+        );
+      }
+    }
+
+    var parkStatus = ParkStatus.none;
+    if (map.containsKey('park_status')) {
+      final rawPark = map['park_status'];
+      if (rawPark is! String ||
+          !ParkStatus.values.any((status) => status.wire == rawPark)) {
+        throw BundleFormatException(
+          'Thought line $lineNumber has an invalid park_status "$rawPark".',
+        );
+      }
+      parkStatus = ParkStatus.fromWire(rawPark);
+    }
+    DateTime? parkedUntil;
+    if (map['parked_until'] != null) {
+      parkedUntil = tryParseUtc(map['parked_until']);
+      if (parkedUntil == null) {
+        throw BundleFormatException(
+          'Thought line $lineNumber has an invalid parked_until.',
+        );
+      }
+    }
+
     return BundleThought(
       id: id,
       content: content,
@@ -572,6 +787,14 @@ class JsonlBundleCodec {
       emotionConfidence: emotionOrigin == EmotionOrigin.user
           ? null
           : emotionConfidence,
+      reviewStatus: reviewStatus,
+      reviewedAt: reviewedAt,
+      userEmotion: userEmotion,
+      userState: userState,
+      parkStatus: parkStatus,
+      parkedUntil: parkedUntil,
+      carriesReviewMetadata: carriesReviewMetadata,
+      carriesParkMetadata: carriesParkMetadata,
     );
   }
 
@@ -674,6 +897,56 @@ class JsonlBundleCodec {
         defaultInferenceVersion,
       ),
       inferredTemperature: inferredTemperature,
+    );
+  }
+
+  LoopSnooze _decodeLoopSnooze(Map<String, Object?> map, int lineNumber) {
+    final clusterKey = _requireString(map, 'cluster_key', lineNumber);
+    final snoozedUntil = _requireDate(map, 'snoozed_until', lineNumber);
+    final updatedAt = _requireDate(map, 'updated_at', lineNumber);
+    return LoopSnooze(
+      clusterKey: clusterKey,
+      snoozedUntil: snoozedUntil,
+      updatedAt: updatedAt,
+    );
+  }
+
+  LookbackCheckIn _decodeLookbackCheckIn(
+    Map<String, Object?> map,
+    int lineNumber,
+  ) {
+    final id = _requireString(map, 'id', lineNumber);
+    final targetId = _requireString(map, 'target_id', lineNumber);
+    final outcomeWire = _requireString(map, 'outcome', lineNumber);
+    LookbackOutcome outcome;
+    try {
+      outcome = LookbackOutcome.fromWire(outcomeWire);
+    } catch (_) {
+      throw BundleFormatException(
+        'lookback_checkin line $lineNumber has an invalid outcome '
+        '"$outcomeWire".',
+      );
+    }
+    final checkedAt = _requireDate(map, 'checked_at', lineNumber);
+    return LookbackCheckIn(
+      id: id,
+      targetId: targetId,
+      outcome: outcome,
+      checkedAt: checkedAt,
+    );
+  }
+
+  BundleClusterLabel _decodeClusterLabel(
+    Map<String, Object?> map,
+    int lineNumber,
+  ) {
+    final clusterId = _requireString(map, 'cluster_id', lineNumber);
+    final label = _requireString(map, 'label', lineNumber);
+    final updatedAt = _requireDate(map, 'updated_at', lineNumber);
+    return BundleClusterLabel(
+      clusterId: clusterId,
+      label: label,
+      updatedAt: updatedAt,
     );
   }
 

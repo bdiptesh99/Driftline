@@ -789,6 +789,83 @@ class ThoughtRepository {
     await _thoughts.updateThought(id, companion);
   }
 
+  /// Applies schema v3 review and park metadata during import (newest
+  /// `updated_at` wins at the call site).
+  Future<void> applyImportedV3Metadata({
+    required String id,
+    required ReviewStatus reviewStatus,
+    required DateTime? reviewedAt,
+    required RawEmotion? userEmotion,
+    required ThoughtState? userState,
+    required ParkStatus parkStatus,
+    required DateTime? parkedUntil,
+  }) async {
+    await _thoughts.updateThought(
+      id,
+      ThoughtsCompanion(
+        reviewStatus: Value(reviewStatus.wire),
+        reviewedAt: Value(reviewedAt == null ? null : ensureUtc(reviewedAt)),
+        userEmotion: Value(userEmotion?.wire),
+        userState: Value(userState?.wire),
+        parkStatus: Value(parkStatus.wire),
+        parkedUntil: Value(parkedUntil == null ? null : ensureUtc(parkedUntil)),
+      ),
+    );
+  }
+
+  /// Imports a lookback check-in with its stable bundle id (idempotent).
+  /// Returns true when the row was inserted or updated.
+  Future<bool> importLookbackCheckIn(LookbackCheckIn checkIn) async {
+    final existing = await (db.select(
+      db.lookbackCheckIns,
+    )..where((c) => c.id.equals(checkIn.id))).getSingleOrNull();
+    if (existing != null) {
+      final existingCheckedAt = existing.checkedAt.toUtc();
+      if (!ensureUtc(checkIn.checkedAt).isAfter(existingCheckedAt)) {
+        return false;
+      }
+    }
+    await db
+        .into(db.lookbackCheckIns)
+        .insertOnConflictUpdate(
+          LookbackCheckInsCompanion.insert(
+            id: checkIn.id,
+            targetId: checkIn.targetId,
+            outcome: checkIn.outcome.wire,
+            checkedAt: ensureUtc(checkIn.checkedAt),
+          ),
+        );
+    return true;
+  }
+
+  /// Imports a manual cluster label when it is newer than the local row.
+  Future<bool> importClusterLabel({
+    required String clusterId,
+    required String label,
+    required DateTime updatedAt,
+  }) async {
+    final key = clusterId.trim();
+    final clean = label.trim();
+    if (key.isEmpty || clean.isEmpty) return false;
+    final existing = await (db.select(
+      db.clusterLabels,
+    )..where((c) => c.clusterId.equals(key))).getSingleOrNull();
+    final incoming = ensureUtc(updatedAt);
+    if (existing != null && !incoming.isAfter(existing.updatedAt.toUtc())) {
+      return false;
+    }
+    await db
+        .into(db.clusterLabels)
+        .insertOnConflictUpdate(
+          ClusterLabelsCompanion.insert(
+            clusterId: key,
+            label: clean,
+            updatedAt: incoming,
+          ),
+        );
+    return true;
+  }
+
   Future<bool> upsertPulseIfNewer({
     required String thoughtId,
     required DateTime pulseAt,

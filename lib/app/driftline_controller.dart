@@ -753,11 +753,17 @@ class DriftlineController extends ChangeNotifier {
   Future<String> exportBundle() async {
     final exportedThoughts = await thoughts.listThoughts(includeDeleted: true);
     final exportedEdges = await edges.listEdges(includeDeleted: true);
+    final exportedSnoozes = await thoughts.listLoopSnoozes();
+    final exportedCheckIns = await thoughts.getLookbackCheckIns();
+    final exportedLabels = await thoughts.clusterLabelOverrides();
     return codec.encode(
       thoughts: exportedThoughts,
       edges: exportedEdges,
       exportedAt: clock.now(),
       inferenceVersion: inference.inferenceVersion,
+      loopSnoozes: exportedSnoozes,
+      lookbackCheckIns: exportedCheckIns,
+      clusterLabels: exportedLabels,
     );
   }
 

@@ -19,6 +19,9 @@ class MergeReport {
   int insertedEdges = 0;
   int updatedEdges = 0;
   int skippedEdges = 0;
+  int importedLoopSnoozes = 0;
+  int importedLookbackCheckIns = 0;
+  int importedClusterLabels = 0;
   final List<String> warnings = [];
   final List<String> conflictDetails = [];
   final Map<String, String> aliases = {};
@@ -29,7 +32,10 @@ class MergeReport {
       importedUserStates +
       importedUserEmotions +
       insertedEdges +
-      updatedEdges;
+      updatedEdges +
+      importedLoopSnoozes +
+      importedLookbackCheckIns +
+      importedClusterLabels;
 
   Map<String, Object?> toJson() => {
     'insertedthoughts': insertedThoughts,
@@ -41,6 +47,9 @@ class MergeReport {
     'insertededges': insertedEdges,
     'updatededges': updatedEdges,
     'skippededges': skippedEdges,
+    'imported_loop_snoozes': importedLoopSnoozes,
+    'imported_lookback_checkins': importedLookbackCheckIns,
+    'imported_cluster_labels': importedClusterLabels,
     'warnings': warnings,
     'conflicts_detail': conflictDetails,
     'aliases': aliases,
@@ -132,7 +141,38 @@ class BundleMerger {
               incoming.id,
               includeDeleted: true,
             );
-            if (refreshed != null) localById[incoming.id] = refreshed;
+            if (refreshed != null) {
+              localById[incoming.id] = refreshed;
+              if (incoming.carriesReviewMetadata ||
+                  incoming.carriesParkMetadata) {
+                await thoughts.applyImportedV3Metadata(
+                  id: incoming.id,
+                  reviewStatus: incoming.carriesReviewMetadata
+                      ? incoming.reviewStatus
+                      : refreshed.reviewStatus,
+                  reviewedAt: incoming.carriesReviewMetadata
+                      ? incoming.reviewedAt
+                      : refreshed.reviewedAt,
+                  userEmotion: incoming.carriesReviewMetadata
+                      ? incoming.userEmotion
+                      : refreshed.userEmotion,
+                  userState: incoming.carriesReviewMetadata
+                      ? incoming.userState
+                      : refreshed.userState,
+                  parkStatus: incoming.carriesParkMetadata
+                      ? incoming.parkStatus
+                      : refreshed.parkStatus,
+                  parkedUntil: incoming.carriesParkMetadata
+                      ? incoming.parkedUntil
+                      : refreshed.parkedUntil,
+                );
+                final afterMeta = await thoughts.findThought(
+                  incoming.id,
+                  includeDeleted: true,
+                );
+                if (afterMeta != null) localById[incoming.id] = afterMeta;
+              }
+            }
           }
           continue;
         }
@@ -165,7 +205,22 @@ class BundleMerger {
             source: ThoughtSource.import,
             isDeleted: incoming.isDeleted,
           );
-          localById[incoming.id] = inserted;
+          if (incoming.carriesReviewMetadata || incoming.carriesParkMetadata) {
+            await thoughts.applyImportedV3Metadata(
+              id: inserted.id,
+              reviewStatus: incoming.reviewStatus,
+              reviewedAt: incoming.reviewedAt,
+              userEmotion: incoming.userEmotion,
+              userState: incoming.userState,
+              parkStatus: incoming.parkStatus,
+              parkedUntil: incoming.parkedUntil,
+            );
+            localById[incoming.id] =
+                await thoughts.findThought(incoming.id, includeDeleted: true) ??
+                inserted;
+          } else {
+            localById[incoming.id] = inserted;
+          }
           if (!incoming.isDeleted) {
             activeHashToId[incoming.contentHash!] = incoming.id;
           }
@@ -192,6 +247,20 @@ class BundleMerger {
             source: ThoughtSource.import,
           );
           localById[incoming.id] = inserted;
+          if (incoming.carriesReviewMetadata || incoming.carriesParkMetadata) {
+            await thoughts.applyImportedV3Metadata(
+              id: inserted.id,
+              reviewStatus: incoming.reviewStatus,
+              reviewedAt: incoming.reviewedAt,
+              userEmotion: incoming.userEmotion,
+              userState: incoming.userState,
+              parkStatus: incoming.parkStatus,
+              parkedUntil: incoming.parkedUntil,
+            );
+            localById[incoming.id] =
+                await thoughts.findThought(incoming.id, includeDeleted: true) ??
+                inserted;
+          }
           report.insertedThoughts++;
         }
       }
@@ -353,6 +422,43 @@ class BundleMerger {
           await edges.overwriteEdge(merged);
           report.updatedEdges++;
         }
+      }
+
+      // 5. Schema v3 toolkit state: loop snoozes, lookback check-ins, and
+      // manual cluster labels. Each merge is newest-wins and idempotent.
+      for (final snooze in bundle.loopSnoozes) {
+        final existing = await thoughts.getLoopSnooze(snooze.clusterKey);
+        if (existing != null && !snooze.updatedAt.isAfter(existing.updatedAt)) {
+          continue;
+        }
+        await thoughts.saveLoopSnooze(
+          clusterKey: snooze.clusterKey,
+          snoozedUntil: snooze.snoozedUntil,
+          now: snooze.updatedAt,
+        );
+        report.importedLoopSnoozes++;
+      }
+
+      for (final incoming in bundle.lookbackCheckIns) {
+        final targetId = report.aliases[incoming.targetId] ?? incoming.targetId;
+        final applied = await thoughts.importLookbackCheckIn(
+          LookbackCheckIn(
+            id: incoming.id,
+            targetId: targetId,
+            outcome: incoming.outcome,
+            checkedAt: incoming.checkedAt,
+          ),
+        );
+        if (applied) report.importedLookbackCheckIns++;
+      }
+
+      for (final label in bundle.clusterLabels) {
+        final applied = await thoughts.importClusterLabel(
+          clusterId: label.clusterId,
+          label: label.label,
+          updatedAt: label.updatedAt,
+        );
+        if (applied) report.importedClusterLabels++;
       }
     });
     return report;

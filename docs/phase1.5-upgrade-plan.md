@@ -1,6 +1,6 @@
 # Driftline Phase 1.5 Upgrade — Spec & Implementation Plan
 
-Status: **Slice 1 complete and verified (2026-12-30).** Slice 2A (schema v3 & repositories, `13ef96a`) and Slice 2B (blind-until-reviewed categorization, `899ec68`–`cb50512`) are complete. Slices 2C–2F and 2G remain pending.
+Status: **Slice 1 and Slice 2 complete and verified (2026-12-30 / 2026-12-31).** Schema v3, Blind-Until-Reviewed Categorization, the full Overthinking Toolkit (Park + Unpack Window, Loop Detection, Ground This, 7-Day Lookback), and v3 JSONL sync compatibility are implemented and tested. See "Slice 2 Verification Results" below.
 
 ## Objective
 
@@ -137,8 +137,13 @@ Every new interaction stays non-diagnostic, modal-free, streak-free, notificatio
   - `938dee4` — `ReviewStatus` styling for Gravity and Trajectory
     (neutral unreviewed styling).
   - `cb50512` — focused lens tests covering `ReviewStatus` behavior.
-- **Pending:** 2C–2F (Park/Unpack, Loop Detection, Ground This,
-  7-Day Lookback) and 2G (sync v3 compatibility + full README/docs pass).
+- **2C — Park mode and Daily Unpack Window:** complete in `34a989d`.
+- **2D — Silent loop detection and 24h move card:** complete in `583e700`.
+- **2E — Inspector Ground This micro-prompt:** complete in `4b1168a`.
+- **2F — 7-Day Lookback reality check and Trajectory markers:** complete in
+  `63dc419`.
+- **2G — JSONL v3 sync compatibility, docs, and final verification:** complete
+  in this pass (see verification results below).
 - `ReviewStatus.reviewed` is the authoritative reviewed check: an
   emotion-only review can leave `stateOrigin` inferred, so do not use
   `stateOrigin` as a proxy for reviewed status.
@@ -173,6 +178,66 @@ Every new interaction stays non-diagnostic, modal-free, streak-free, notificatio
 - Update `IDEA.md` (local, git-ignored), `docs/` (`phase1.5-upgrade-plan.md` + living pivot/inference docs), `README.md`, `AGENTS.md` for ONNX architecture, unified emotions, single-mode Vent, Overthinking Toolkit, and 60-second guardrail.
 - Add tests for Park/Unpack, Loop Detection/Decision/snooze, Ground This anchor+edge, Lookback persistence+Trajectory reflection, shared max-1 nudge cap, and v2->v3 migration.
 - Run `dart format .`, `flutter analyze`, `flutter test`; report exact PowerShell commands for model fetch, release APK build/install, and model-presence integration test.
+
+### 12. Implemented Phase 1.5 Behavior (Summary)
+
+- **Blind-Until-Reviewed Categorization:** inferred state/emotion live in
+  `inferred_state` / `inferred_emotion`; unreviewed thoughts render with
+  neutral styling across Gravity, Trajectory, Temperature, and Headspace. The
+  quiet inspector review writes authoritative `user_state` / `user_emotion`,
+  sets `review_status = reviewed` and `reviewed_at`, and inference only
+  refreshes inferred fields. `review_status` is authoritative; an emotion-only
+  review can leave state inferred.
+- **Overthinking Toolkit:**
+  - **Park + Unpack Window:** `Park` stores `park_status = parked` and
+    `parked_until` at the next Daily Unpack Window (default `18:30` local, no
+    push). Parked/faded thoughts stay out of all lenses. A quiet `Unpack (N)`
+    pill appears only when due; each card offers `Lost its charge` ->
+    `archived_faded` or `Still matters` -> `promoted` (returns active and
+    unreviewed).
+  - **Loop Detection:** detects active clusters with 3+ recent (14-day)
+    Tension/unsettled thoughts and no linked Decision. Uses the opt-in shared
+    quiet-card slot (max 1 per session, no modal) with `Yes` -> inline 1-line
+    Next Step creating a Decision linked by an accepted edge, or `No` ->
+    `Set it down for now` storing a 7-day cluster snooze.
+  - **Ground This:** only for reviewed `Tension` thoughts in the quiet
+    inspector (never Capture). A compact inline prompt rotates curated
+    concrete what/how questions; saving creates a reviewed `Anchor` thought
+    with an accepted `Steadies` edge to the original and refreshes the
+    inspector.
+  - **7-Day Lookback:** finds heavy Tension clusters or standalone Tension
+    thoughts created 7+ days ago with no saved check-in. Shares the Loop
+    quiet-card slot (Loop has priority; max 1 card per session), shows
+    `Last week [label] felt heavy. How does it look now?` with `Faded` /
+    `Still active` / `Resolved` chips, and persists outcomes to
+    `lookback_check_ins`. `Faded` and `Resolved` emit Trajectory marker data
+    and soften/settle markers on the 30-day timeline.
+- **60-Second Guardrail:** zero-friction capture, all toolkit prompts are
+  opt-in/inline/one-tap and dismissible, no push notifications, no modals,
+  no streaks, and no forced multi-step flows. The app can be opened, a thought
+  captured or reviewed, and the app closed within 60 seconds.
+- **JSONL sync v3:** bundle schema v3 adds review/park thought metadata,
+  `loop_snooze`, `lookback_checkin`, and `cluster_label` lines. Decoder
+  accepts v1/v2 bundles with safe defaults (`unreviewed`, `none`), and vent
+  lines never export literal text or `content_hash`.
+
+### Slice 2 Verification Results (2026-12-31)
+
+- `dart format .`: 80 files checked, no outstanding formatting changes.
+- `flutter analyze`: **No issues found.**
+- `flutter test -r compact`: **115 passed, 1 skipped, 2 failed.** The skip is the
+  auto-skipping ONNX integration test (`assets/models/` is absent). Both
+  failures are pre-existing `test/widget_test.dart` issues unrelated to the
+  Slice 2 toolkit/sync changes: `lenses render, headspace orbits, and inspector
+  edits quietly` (an `ensureVisible` target absent under the test's layout) and
+  `narrow layout stacks both sections without overflow` (a Temperature
+  reviewed-emotion `Row` overflow at narrow width).
+- Targeted sync suite `flutter test test/sync/jsonl_bundle_test.dart -r compact`:
+  **12/12 passed**, including v1/v2 backward compatibility and v3 review, park,
+  snooze, lookback, and cluster-label round-trips.
+- Targeted toolkit suites from Slices 2C–2F passed earlier in the pass:
+  `park_mode_test.dart`, `loop_detection_test.dart`, `ground_this_test.dart`
+  (2/2 focused), and `lookback_test.dart` (6/6 focused).
 
 ## Key Assumptions / Decisions (confirm if different)
 

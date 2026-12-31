@@ -39,7 +39,7 @@ void main() {
     final raw = File('assets/fixtures/phase1_bundle_sample.jsonl')
         .readAsStringSync();
     final bundle = codec.decode(raw);
-    expect(bundle.header.schemaVersion, 2);
+    expect(bundle.header.schemaVersion, 3);
     expect(bundle.header.generator, 'driftline-flutter-phase1.5');
     expect(bundle.thoughts, hasLength(3));
     expect(bundle.pulses, hasLength(1));
@@ -60,6 +60,11 @@ void main() {
     );
     expect(explicit.emotion, RawEmotion.calm);
     expect(explicit.emotionOrigin, EmotionOrigin.user);
+    expect(explicit.reviewStatus, ReviewStatus.reviewed);
+    expect(explicit.reviewedAt, DateTime.utc(2026, 12, 28, 13));
+    expect(explicit.userEmotion, RawEmotion.calm);
+    expect(explicit.userState, ThoughtState.anchor);
+    expect(explicit.parkStatus, ParkStatus.none);
     expect(bundle.pulses.single.emotion, 'drained');
     expect(bundle.userStates.single.state, ThoughtState.anchor);
     expect(bundle.userEmotions.single.emotion, RawEmotion.calm);
@@ -122,7 +127,7 @@ void main() {
     expect(lines.last['type'], 'bundle_footer');
     expect(lines.last['thought_count'], 21);
     expect(lines.last['edge_count'], 11);
-    expect(lines.first['schema_version'], 2);
+    expect(lines.first['schema_version'], 3);
     final ventLines = lines.where(
       (line) => line['type'] == 'thought' && line['vent_mode'] == 'vent',
     );
@@ -873,6 +878,189 @@ void main() {
     expect(applied.updatedAt, newest.updatedAt);
   });
 
+  test(
+    'schema v3 review, park, snooze, lookback, and labels round-trip',
+    () async {
+      final source = TestEnv();
+      addTearDown(source.close);
+      final reviewThought = await source.thoughts.insertRawThought(
+        content: 'Synthetic thought that will be reviewed.',
+        state: ThoughtState.spark,
+        stateConfidence: 0.35,
+        inferredTemperature: 3.0,
+        inferenceVersion: inferenceVersion,
+        createdAt: fixedNow.subtract(const Duration(days: 2)),
+      );
+      await source.thoughts.saveBlindReview(
+        reviewThought.id,
+        emotion: RawEmotion.calm,
+        state: ThoughtState.anchor,
+        now: fixedNow,
+      );
+      final parkedSource = await source.thoughts.insertRawThought(
+        content: 'Synthetic thought parked for the evening.',
+        state: ThoughtState.spark,
+        stateConfidence: 0.35,
+        inferredTemperature: 3.0,
+        inferenceVersion: inferenceVersion,
+        createdAt: fixedNow.subtract(const Duration(days: 1)),
+      );
+      final parkedUntil = fixedNow.add(const Duration(days: 1));
+      await source.thoughts.parkThought(
+        parkedSource.id,
+        parkedUntil: parkedUntil,
+        now: fixedNow,
+      );
+      final snoozedUntil = fixedNow.add(const Duration(days: 7));
+      await source.thoughts.saveLoopSnooze(
+        clusterKey: 'cluster-synthetic',
+        snoozedUntil: snoozedUntil,
+        now: fixedNow,
+      );
+      final checkIn = await source.thoughts.saveLookbackCheckIn(
+        targetId: reviewThought.id,
+        outcome: LookbackOutcome.resolved,
+        checkedAt: fixedNow,
+      );
+      await source.thoughts.setClusterLabel(
+        'cluster-synthetic',
+        'Quiet mornings',
+        now: fixedNow,
+      );
+
+      final exported = codec.encode(
+        thoughts: await source.thoughts.listThoughts(),
+        edges: const [],
+        exportedAt: fixedNow,
+        loopSnoozes: await source.thoughts.listLoopSnoozes(),
+        lookbackCheckIns: await source.thoughts.getLookbackCheckIns(),
+        clusterLabels: await source.thoughts.clusterLabelOverrides(),
+      );
+      final lines = exported
+          .trim()
+          .split('\n')
+          .map((line) => jsonDecode(line) as Map<String, Object?>)
+          .toList();
+      final types = lines.map((line) => line['type']).toSet();
+      expect(types, contains('loop_snooze'));
+      expect(types, contains('lookback_checkin'));
+      expect(types, contains('cluster_label'));
+      final exportedReviewLine = lines.firstWhere(
+        (line) => line['type'] == 'thought' && line['id'] == reviewThought.id,
+      );
+      expect(exportedReviewLine['review_status'], 'reviewed');
+      expect(exportedReviewLine['user_emotion'], 'calm');
+      expect(exportedReviewLine['user_state'], 'anchor');
+      final exportedParkLine = lines.firstWhere(
+        (line) => line['type'] == 'thought' && line['id'] == parkedSource.id,
+      );
+      expect(exportedParkLine['park_status'], 'parked');
+      expect(exportedParkLine['parked_until'], isNotNull);
+
+      final bundle = codec.decode(exported);
+      expect(bundle.header.schemaVersion, 3);
+      expect(bundle.loopSnoozes, hasLength(1));
+      expect(bundle.lookbackCheckIns, hasLength(1));
+      expect(bundle.clusterLabels, hasLength(1));
+
+      final target = TestEnv();
+      addTearDown(target.close);
+      final report = await mergeInto(target, bundle);
+      expect(report.insertedThoughts, 2);
+      expect(report.importedLoopSnoozes, 1);
+      expect(report.importedLookbackCheckIns, 1);
+      expect(report.importedClusterLabels, 1);
+
+      final restoredReview = await target.thoughts.getThought(reviewThought.id);
+      expect(restoredReview.reviewStatus, ReviewStatus.reviewed);
+      expect(restoredReview.reviewedAt, fixedNow);
+      expect(restoredReview.userEmotion, RawEmotion.calm);
+      expect(restoredReview.userState, ThoughtState.anchor);
+      expect(restoredReview.state, ThoughtState.anchor);
+      expect(restoredReview.stateOrigin, StateOrigin.user);
+      expect(restoredReview.emotion, RawEmotion.calm);
+      expect(restoredReview.emotionOrigin, EmotionOrigin.user);
+
+      final restoredParked = await target.thoughts.getThought(parkedSource.id);
+      expect(restoredParked.parkStatus, ParkStatus.parked);
+      expect(restoredParked.parkedUntil, parkedUntil);
+
+      final restoredSnooze = await target.thoughts.getLoopSnooze(
+        'cluster-synthetic',
+      );
+      expect(restoredSnooze, isNotNull);
+      expect(restoredSnooze!.snoozedUntil, snoozedUntil);
+      expect(restoredSnooze.updatedAt, fixedNow);
+
+      final restoredCheckIns = await target.thoughts.getLookbackCheckIns(
+        targetId: reviewThought.id,
+      );
+      expect(restoredCheckIns, hasLength(1));
+      expect(restoredCheckIns.single.id, checkIn.id);
+      expect(restoredCheckIns.single.outcome, LookbackOutcome.resolved);
+      expect(restoredCheckIns.single.checkedAt, fixedNow);
+
+      expect(await target.thoughts.clusterLabelOverrides(), {
+        'cluster-synthetic': 'Quiet mornings',
+      });
+
+      final secondReport = await mergeInto(target, codec.decode(exported));
+      expect(secondReport.insertedThoughts, 0);
+      expect(secondReport.importedLoopSnoozes, 0);
+      expect(secondReport.importedLookbackCheckIns, 0);
+      expect(secondReport.importedClusterLabels, 0);
+      expect(await target.thoughts.getLookbackCheckIns(), hasLength(1));
+      expect(await target.thoughts.listLoopSnoozes(), hasLength(1));
+    },
+  );
+
+  test('schema v2 bundle remains compatible with v3 defaults', () async {
+    const text = 'A v2 synthetic thought without v3 metadata.';
+    final lines = [
+      {
+        'type': 'bundle_header',
+        'schema_version': 2,
+        'exported_at': '2026-12-29T12:00:00Z',
+        'inference_version': 'v0-rules-1',
+        'generator': 'driftline-flutter-phase1.5',
+      },
+      {
+        'type': 'thought',
+        'id': '55555555-5555-4555-8555-555555555555',
+        'content': text,
+        'content_hash': contentHash(text),
+        'created_at': '2026-12-28T12:00:00Z',
+        'updated_at': '2026-12-28T12:00:00Z',
+        'is_deleted': false,
+        'source': 'fixture',
+        'temperature': null,
+        'vent_mode': 'none',
+        'emotion': 'neutral',
+        'emotion_origin': 'inferred',
+        'emotion_confidence': 0.5,
+      },
+      {'type': 'bundle_footer', 'thought_count': 1, 'edge_count': 0},
+    ];
+    final bundle = codec.decode('${lines.map(jsonEncode).join('\n')}\n');
+    expect(bundle.header.schemaVersion, 2);
+    final incoming = bundle.thoughts.single;
+    expect(incoming.carriesReviewMetadata, isFalse);
+    expect(incoming.carriesParkMetadata, isFalse);
+    expect(incoming.reviewStatus, ReviewStatus.unreviewed);
+    expect(incoming.parkStatus, ParkStatus.none);
+    expect(bundle.loopSnoozes, isEmpty);
+    expect(bundle.lookbackCheckIns, isEmpty);
+    expect(bundle.clusterLabels, isEmpty);
+
+    final target = TestEnv();
+    addTearDown(target.close);
+    await mergeInto(target, bundle);
+    final restored = await target.thoughts.getThought(incoming.id);
+    expect(restored.reviewStatus, ReviewStatus.unreviewed);
+    expect(restored.parkStatus, ParkStatus.none);
+    expect(restored.parkedUntil, isNull);
+  });
+
   test('codec rejects malformed bundles', () {
     expect(() => codec.decode(''), throwsA(isA<BundleFormatException>()));
     expect(
@@ -881,7 +1069,7 @@ void main() {
     );
     expect(
       () => codec.decode(
-        '{"type":"bundle_header","schema_version":3,'
+        '{"type":"bundle_header","schema_version":4,'
         '"exported_at":"2026-12-29T12:00:00Z"}\n',
       ),
       throwsA(isA<BundleFormatException>()),
