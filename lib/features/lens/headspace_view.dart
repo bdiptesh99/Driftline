@@ -263,6 +263,20 @@ class _LegendItem extends StatelessWidget {
   }
 }
 
+/// Centers a cluster label on its projected centroid, clamped inside canvas.
+Offset headspaceLabelOffset({
+  required Offset centroid,
+  required Size labelSize,
+  required Size canvasSize,
+}) {
+  final maxX = math.max(4.0, canvasSize.width - labelSize.width - 4.0);
+  final maxY = math.max(4.0, canvasSize.height - labelSize.height - 4.0);
+  return Offset(
+    (centroid.dx - labelSize.width / 2).clamp(4.0, maxX).toDouble(),
+    (centroid.dy - labelSize.height / 2).clamp(4.0, maxY).toDouble(),
+  );
+}
+
 class _HeadspacePainter extends CustomPainter {
   const _HeadspacePainter({
     required this.lens,
@@ -324,12 +338,12 @@ class _HeadspacePainter extends CustomPainter {
       final bothDimmed = dimmedForFocus(fromPoint) && dimmedForFocus(toPoint);
       final oneDimmed = dimmedForFocus(fromPoint) || dimmedForFocus(toPoint);
       final alpha = bothDimmed
-          ? 0.10
+          ? 0.14
           : oneDimmed
-          ? 0.28
+          ? 0.34
           : bridge.status == EdgeStatus.suggested
-          ? 0.42
-          : 0.72;
+          ? 0.58
+          : 0.78;
       final color = edgeColor(bridge.kind).withValues(alpha: alpha);
       final start = Offset(fromBubble.x, fromBubble.y);
       final end = Offset(toBubble.x, toBubble.y);
@@ -491,13 +505,10 @@ class _HeadspacePainter extends CustomPainter {
         )..layout();
         final normalizedDepth = (depth / count).clamp(-1.0, 1.0);
         final opacity = lerpDouble(0.35, 0.9, (normalizedDepth + 1) / 2) ?? 0.7;
-        final offset = Offset(
-          (centroid.dx - label.width / 2)
-              .clamp(4.0, math.max(4.0, size.width - label.width - 4))
-              .toDouble(),
-          (centroid.dy + 20 * bubbleForScale(projection.baseRadius, zoom))
-              .clamp(4.0, math.max(4.0, size.height - label.height - 4))
-              .toDouble(),
+        final offset = headspaceLabelOffset(
+          centroid: centroid,
+          labelSize: Size(label.width, label.height),
+          canvasSize: size,
         );
         canvas.saveLayer(
           Offset.zero & size,
@@ -509,11 +520,6 @@ class _HeadspacePainter extends CustomPainter {
     }
   }
 
-  double bubbleForScale(double baseRadius, double zoom) {
-    final scale = 0.05 * baseRadius * zoom;
-    return scale.clamp(0.4, 2.2).toDouble();
-  }
-
   void _drawDashedCurve(
     Canvas canvas,
     Offset start,
@@ -521,12 +527,9 @@ class _HeadspacePainter extends CustomPainter {
     Offset end,
     Paint paint,
   ) {
-    const segments = 26;
-    Offset? previous;
-    for (var index = 0; index <= segments; index++) {
-      final t = index / segments;
+    Offset pointAt(double t) {
       final inverse = 1 - t;
-      final point = Offset(
+      return Offset(
         inverse * inverse * start.dx +
             2 * inverse * t * control.dx +
             t * t * end.dx,
@@ -534,10 +537,13 @@ class _HeadspacePainter extends CustomPainter {
             2 * inverse * t * control.dy +
             t * t * end.dy,
       );
-      if (previous != null && index.isEven) {
-        canvas.drawLine(previous, point, paint);
-      }
-      previous = point;
+    }
+
+    const segments = 26;
+    for (var index = 0; index < segments; index += 2) {
+      final dashStart = pointAt(index / segments);
+      final dashEnd = pointAt((index + 1) / segments);
+      canvas.drawLine(dashStart, dashEnd, paint);
     }
   }
 

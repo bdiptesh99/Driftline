@@ -29,21 +29,21 @@ Thought _thought(String id, String content, int dayOffset) {
 }
 
 void main() {
-  test('dense threshold constant is 0.50', () {
-    expect(denseClusterThreshold, 0.50);
+  test('dense threshold constant is 0.58', () {
+    expect(denseClusterThreshold, 0.58);
   });
 
-  test('dense clustering joins at 0.50 similarity and splits below it', () {
+  test('dense clustering joins at 0.58 similarity and splits below it', () {
     final first = _thought('a', 'Ocean walk clears the head.', 2);
     final atThreshold = _thought('b', 'Ocean walk again today.', 1);
     final below = _thought('c', 'Tax forms and spreadsheets.', 0);
-    // Cosine(first, atThreshold) = 0.5 exactly; cosine(first, below) = 0.
+    // Cosine(first, atThreshold) = 0.58 exactly; cosine(first, below) = 0.
     final result = clusterThoughts(
       [first, atThreshold, below],
       now: _now,
       embeddings: {
         'a': [1.0, 0.0, 0.0],
-        'b': [0.5, math.sqrt(0.75), 0.0],
+        'b': [0.58, math.sqrt(1 - 0.58 * 0.58), 0.0],
         'c': [0.0, 0.0, 1.0],
       },
     );
@@ -55,13 +55,28 @@ void main() {
   test('just below the dense threshold stays a solo spark', () {
     final first = _thought('a', 'Ocean walk clears the head.', 2);
     final near = _thought('b', 'Ocean walk again today.', 1);
-    // Cosine = 0.49 < 0.50.
+    // Cosine = 0.57 < 0.58.
     final result = clusterThoughts(
       [first, near],
       now: _now,
       embeddings: {
         'a': [1.0, 0.0],
-        'b': [0.49, math.sqrt(1 - 0.49 * 0.49)],
+        'b': [0.57, math.sqrt(1 - 0.57 * 0.57)],
+      },
+    );
+    expect(result.clusters, isEmpty);
+    expect(result.unclustered.map((t) => t.id), ['a', 'b']);
+  });
+
+  test('unrelated dense thoughts near 0.50 stay solo sparks', () {
+    final first = _thought('a', 'Ocean walk clears the head.', 2);
+    final unrelated = _thought('b', 'Tax forms and spreadsheets.', 1);
+    final result = clusterThoughts(
+      [first, unrelated],
+      now: _now,
+      embeddings: {
+        'a': [1.0, 0.0],
+        'b': [0.52, math.sqrt(1 - 0.52 * 0.52)],
       },
     );
     expect(result.clusters, isEmpty);

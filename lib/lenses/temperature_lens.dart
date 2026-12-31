@@ -237,45 +237,49 @@ TemperatureLens buildTemperature(
 
   final anchors = <AnchorReflection>[];
   final fogLoops = <FogLoop>[];
+  double averageFor(List<Thought> items) => roundTo(
+    items
+            .map((item) => resolved[item.id]!.value)
+            .fold<double>(0, (sum, value) => sum + value) /
+        items.length,
+    2,
+  );
   for (final cluster in clustering.clusters) {
     final members = [
       for (final thoughtId in cluster.thoughtIds) thoughtById[thoughtId]!,
     ];
-    final anchorCount = members
+    final anchorMembers = members
         .where((item) => item.state == ThoughtState.anchor)
-        .length;
-    final tensionCount = members
+        .toList();
+    final tensionMembers = members
         .where((item) => item.state == ThoughtState.tension)
-        .length;
+        .toList();
     final decisionCount = members
         .where((item) => item.state == ThoughtState.decision)
         .length;
-    final avgTemperature = roundTo(
-      members
-              .map((item) => resolved[item.id]!.value)
-              .fold<double>(0, (sum, value) => sum + value) /
-          members.length,
-      2,
-    );
-    final memberIds = cluster.thoughtIds.toSet();
-    final steadyingEdges = activeEdges
-        .where(
-          (edge) =>
-              edge.kind == EdgeKind.steadies &&
-              memberIds.contains(edge.fromThoughtId),
-        )
-        .length;
-    if (anchorCount > 0) {
+    if (anchorMembers.isNotEmpty) {
+      final anchorIds = [for (final item in anchorMembers) item.id];
+      final anchorIdSet = anchorIds.toSet();
+      final avgTemperature = averageFor(anchorMembers);
+      final steadyingEdges = activeEdges
+          .where(
+            (edge) =>
+                edge.kind == EdgeKind.steadies &&
+                anchorIdSet.contains(edge.fromThoughtId),
+          )
+          .length;
       anchors.add(
         AnchorReflection(
           id: cluster.id,
           label: cluster.label,
-          thoughtIds: cluster.thoughtIds,
-          size: cluster.size,
-          anchorCount: anchorCount,
+          thoughtIds: anchorIds,
+          size: anchorMembers.length,
+          anchorCount: anchorMembers.length,
           avgTemperature: avgTemperature,
           score: roundTo(
-            anchorCount * 2.0 + steadyingEdges * 1.5 + (avgTemperature - 3.0),
+            anchorMembers.length * 2.0 +
+                steadyingEdges * 1.5 +
+                (avgTemperature - 3.0),
             2,
           ),
         ),
@@ -284,19 +288,22 @@ TemperatureLens buildTemperature(
     final resolvedToDecision = cluster.thoughtIds.any(
       (thoughtId) => acceptedResolutions.contains(thoughtId),
     );
-    if (cluster.size >= 2 &&
-        tensionCount >= 2 &&
+    if (tensionMembers.length >= 2 &&
         decisionCount == 0 &&
         !resolvedToDecision) {
+      final avgTemperature = averageFor(tensionMembers);
       fogLoops.add(
         FogLoop(
           id: cluster.id,
           label: cluster.label,
-          thoughtIds: cluster.thoughtIds,
-          size: cluster.size,
-          tensionCount: tensionCount,
+          thoughtIds: [for (final item in tensionMembers) item.id],
+          size: tensionMembers.length,
+          tensionCount: tensionMembers.length,
           avgTemperature: avgTemperature,
-          score: roundTo(tensionCount * 1.5 + (3.0 - avgTemperature), 2),
+          score: roundTo(
+            tensionMembers.length * 1.5 + (3.0 - avgTemperature),
+            2,
+          ),
         ),
       );
     }

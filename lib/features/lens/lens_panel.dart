@@ -165,24 +165,10 @@ class _LensPanelState extends State<LensPanel> {
               subtitle:
                   'Your last 30 days, held lightly. '
                   'Patterns are offered, never diagnosed.',
-              trailing: QuietPill(
-                label: '${app.allThoughts.length} thoughts',
-                icon: Icons.fiber_manual_record,
-                color: DriftColors.accent,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Quiet mode: nothing here is a score, streak, or verdict.',
-              style: theme.textTheme.labelSmall,
-            ),
-            if (unreviewed.isNotEmpty || parked.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (unreviewed.isNotEmpty)
+                  if (unreviewed.isNotEmpty) ...[
                     InkWell(
                       key: const ValueKey('lens-review-pill'),
                       onTap: () => widget.onInspect(unreviewed.first.id),
@@ -193,17 +179,37 @@ class _LensPanelState extends State<LensPanel> {
                         color: DriftColors.accent,
                       ),
                     ),
-                  if (parked.isNotEmpty)
-                    InkWell(
-                      key: const ValueKey('lens-unpack-pill'),
-                      onTap: () => _openUnpackSheet(thoughts: parked),
-                      borderRadius: BorderRadius.circular(999),
-                      child: QuietPill(
-                        label: 'Unpack (${parked.length})',
-                        icon: Icons.inbox_outlined,
-                        color: DriftColors.accent,
-                      ),
+                    const SizedBox(width: 6),
+                  ],
+                  QuietPill(
+                    label: '${app.allThoughts.length} thoughts',
+                    icon: Icons.fiber_manual_record,
+                    color: DriftColors.accent,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Quiet mode: nothing here is a score, streak, or verdict.',
+              style: theme.textTheme.labelSmall,
+            ),
+            if (parked.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  InkWell(
+                    key: const ValueKey('lens-unpack-pill'),
+                    onTap: () => _openUnpackSheet(thoughts: parked),
+                    borderRadius: BorderRadius.circular(999),
+                    child: QuietPill(
+                      label: 'Unpack (${parked.length})',
+                      icon: Icons.inbox_outlined,
+                      color: DriftColors.accent,
                     ),
+                  ),
                 ],
               ),
             ],

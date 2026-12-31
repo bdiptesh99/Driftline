@@ -68,7 +68,7 @@ class _HomeShellState extends State<HomeShell> {
                   width: 392,
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(24, 10, 0, 20),
-                    child: CapturePanel(app: app),
+                    child: CapturePanel(app: app, onInspect: _openInspector),
                   ),
                 ),
                 const SizedBox(width: 22),
@@ -86,7 +86,7 @@ class _HomeShellState extends State<HomeShell> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                CapturePanel(app: app),
+                CapturePanel(app: app, onInspect: _openInspector),
                 const SizedBox(height: 16),
                 LensPanel(app: app, onInspect: _openInspector),
               ],

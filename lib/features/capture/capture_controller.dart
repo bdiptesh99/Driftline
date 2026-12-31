@@ -23,6 +23,9 @@ class CaptureController extends ChangeNotifier {
   String? error;
   String? confirmation;
 
+  /// Most recently captured thought, used for the quiet "Review now" link.
+  String? lastCapturedId;
+
   bool get hasText => textController.text.trim().isNotEmpty;
 
   String get moodLabel => mood == null ? 'Mood: Auto' : 'Mood: ${mood!.label}';
@@ -86,6 +89,7 @@ class CaptureController extends ChangeNotifier {
         emotion: selectedMood?.wire,
         park: wasPark,
       );
+      lastCapturedId = saved.id;
       if (wasPark) {
         confirmation = 'Parked · Returns at ${app.unpackWindowLabel}';
         justReleased = false;

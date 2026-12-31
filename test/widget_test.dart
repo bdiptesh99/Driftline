@@ -87,6 +87,42 @@ void main() {
     expect(field.controller!.text, isEmpty);
   });
 
+  testWidgets('capture info sheet opens with privacy copy and dismisses', (
+    tester,
+  ) async {
+    await pumpDriftline(tester);
+    await tester.tap(find.byKey(const ValueKey('capture-info')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('capture-info-sheet')), findsOneWidget);
+    expect(find.text('Local-only'), findsOneWidget);
+    expect(find.text('Vent'), findsWidgets);
+    expect(find.text('Park'), findsWidgets);
+    expect(find.text('Blind-Until-Reviewed'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('capture-info-close')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('capture-info-sheet')), findsNothing);
+  });
+
+  testWidgets('capture review link and lens review pill open blind review', (
+    tester,
+  ) async {
+    await pumpDriftline(tester);
+    await tester.enterText(
+      find.byKey(const ValueKey('capture-input')),
+      'A synthetic thought waiting for review.',
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('capture-submit')));
+    await tester.tap(find.byKey(const ValueKey('capture-submit')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('capture-review-now')), findsOneWidget);
+    expect(find.byKey(const ValueKey('lens-review-pill')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('capture-review-now')));
+    await tester.pumpAndSettle();
+    expect(find.text('QUIET INSPECTOR'), findsOneWidget);
+  });
+
   testWidgets('vent tint, release toast, private pulse, and reset', (
     tester,
   ) async {
@@ -96,7 +132,9 @@ void main() {
     );
     expect(initialChip.selected, isFalse);
     expect(find.byKey(const ValueKey('capture-vent-note')), findsNothing);
-    expect(find.text('Drop ↑'), findsOneWidget);
+    expect(find.text('Drop'), findsOneWidget);
+    expect(find.textContaining('↑'), findsNothing);
+    expect(find.textContaining('Saved only on this device.'), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('capture-vent')));
     await tester.pumpAndSettle();

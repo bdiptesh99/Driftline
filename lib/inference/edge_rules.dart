@@ -11,7 +11,7 @@ class InferenceConfig {
   const InferenceConfig({
     this.weakSimilarity = 0.25,
     this.strongSimilarity = 0.48,
-    this.pullSimilarity = 0.12,
+    this.pullSimilarity = 0.30,
     this.rubSimilarity = 0.15,
     this.steadySimilarity = 0.05,
     this.steadyMaxDays = 7,
@@ -122,8 +122,11 @@ List<EdgeSuggestion> generateEdgeSuggestions(
         );
       } else if (later.state == ThoughtState.decision &&
           earlier.state != ThoughtState.decision &&
-          similarity >= config.pullSimilarity) {
-        // Pulls toward: an earlier thought feeds a later decision.
+          similarity >= config.pullSimilarity &&
+          (shared.length >= 2 || similarity >= config.strongSimilarity)) {
+        // Pulls toward: an earlier thought strongly aligns with a later
+        // decision (topic-aligned by at least two shared terms or a strong
+        // overall similarity score).
         final confidence = 0.52 + 0.35 * similarity;
         suggestion = EdgeSuggestion(
           fromThoughtId: earlier.id,

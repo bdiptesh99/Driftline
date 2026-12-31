@@ -10,8 +10,10 @@ import 'similarity.dart';
 /// Token-based TF-IDF cluster join threshold (deterministic fallback).
 const double clusterThreshold = 0.20;
 
-/// Dense 384-dim ONNX embedding cluster join threshold (calibrated ~0.48–0.55).
-const double denseClusterThreshold = 0.50;
+/// Dense 384-dim ONNX embedding cluster join threshold. Unrelated short
+/// thoughts often sit around 0.50 with multilingual models; 0.58 keeps
+/// off-topic thoughts as solo sparks while related paraphrases still join.
+const double denseClusterThreshold = 0.58;
 
 /// Dense edge/bridge calibration constants defined alongside clustering.
 const double denseBridgeThreshold = 0.50;

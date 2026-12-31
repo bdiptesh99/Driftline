@@ -545,12 +545,16 @@ class DriftlineController extends ChangeNotifier {
     RawEmotion? emotion,
     ThoughtState? state,
   }) async {
+    final now = clock.now();
     await thoughts.saveBlindReview(
       thoughtId,
       emotion: emotion,
       state: state,
-      now: clock.now(),
+      now: now,
     );
+    // Reviewed states/emotions feed edge rules, so recompute suggestions
+    // immediately. Accepted/rejected decisions stay sticky in the repository.
+    await inference.runInference(now: now);
     await refresh();
   }
 

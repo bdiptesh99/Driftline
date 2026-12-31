@@ -39,6 +39,17 @@ class TestEnv {
 String readFixtureJson() =>
     File('fixtures/phase1_demo.json').readAsStringSync();
 
+const String schemaV3FixturePath =
+    'assets/fixtures/phase1_schema_v3_sample.jsonl';
+
+/// Reads the synthetic 19-thought schema v3 JSONL fixture. Pass
+/// `tombstones: false` to clone it with `is_deleted` cleared.
+String readSchemaV3FixtureJsonl({bool tombstones = true}) {
+  final raw = File(schemaV3FixturePath).readAsStringSync();
+  if (tombstones) return raw;
+  return raw.replaceAll('"is_deleted":true', '"is_deleted":false');
+}
+
 /// Dumps every table/column so tests can prove secret text was not persisted.
 Future<String> dumpDatabase(AppDatabase db) async {
   final tables = await db

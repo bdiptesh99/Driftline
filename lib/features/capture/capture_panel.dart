@@ -11,10 +11,38 @@ const String _captureInfoCopy =
     'Stored only on this device — nothing is sent anywhere. '
     'Vent keeps only a textless pulse; the words are never stored or synced.';
 
+const List<({String title, String body})> _captureInfoSections = [
+  (
+    title: 'Local-only',
+    body:
+        'Thoughts are stored only on this device. Inference runs on-device '
+        'too; nothing is sent anywhere.',
+  ),
+  (
+    title: 'Vent',
+    body:
+        'Release discards the literal text and keeps only a textless emotion '
+        'pulse. Vent text is never stored or synced.',
+  ),
+  (
+    title: 'Park',
+    body:
+        'Park hides a thought from lenses until the Daily Unpack Window, '
+        'when you can keep it or let it fade.',
+  ),
+  (
+    title: 'Blind-Until-Reviewed',
+    body:
+        'The app holds the fog; you do the clearing. Algorithmic guesses and '
+        'suggested edges stay hidden until you review the thought.',
+  ),
+];
+
 class CapturePanel extends StatefulWidget {
-  const CapturePanel({super.key, required this.app});
+  const CapturePanel({super.key, required this.app, this.onInspect});
 
   final DriftlineController app;
+  final void Function(String thoughtId)? onInspect;
 
   @override
   State<CapturePanel> createState() => _CapturePanelState();
@@ -33,6 +61,68 @@ class _CapturePanelState extends State<CapturePanel> {
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  Future<void> _openInfoSheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: DriftColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetContext) {
+        final theme = Theme.of(sheetContext);
+        return SafeArea(
+          key: const ValueKey('capture-info-sheet'),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 42,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: DriftColors.outline,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'How capture works',
+                          style: theme.textTheme.titleLarge,
+                        ),
+                      ),
+                      IconButton(
+                        key: const ValueKey('capture-info-close'),
+                        tooltip: 'Close info',
+                        onPressed: () => Navigator.of(sheetContext).pop(),
+                        icon: const Icon(Icons.close, size: 20),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  for (final section in _captureInfoSections) ...[
+                    const SizedBox(height: 12),
+                    Text(section.title, style: theme.textTheme.titleSmall),
+                    const SizedBox(height: 3),
+                    Text(section.body, style: theme.textTheme.bodySmall),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   @override
@@ -61,7 +151,7 @@ class _CapturePanelState extends State<CapturePanel> {
         ? 'Park'
         : ventOn
         ? 'Release'
-        : 'Drop ↑';
+        : 'Drop';
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(20),
@@ -193,7 +283,7 @@ class _CapturePanelState extends State<CapturePanel> {
           IconButton(
             key: const ValueKey('capture-info'),
             tooltip: _captureInfoCopy,
-            onPressed: () {},
+            onPressed: _openInfoSheet,
             icon: const Icon(Icons.info_outline, size: 18),
             color: DriftColors.textMuted,
             visualDensity: VisualDensity.compact,
@@ -259,6 +349,22 @@ class _CapturePanelState extends State<CapturePanel> {
                   ),
                 ),
               ),
+              if (controller.confirmation == 'Kept in your vault.' &&
+                  controller.lastCapturedId != null &&
+                  widget.onInspect != null)
+                TextButton(
+                  key: const ValueKey('capture-review-now'),
+                  onPressed: () =>
+                      widget.onInspect!(controller.lastCapturedId!),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(0, 28),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    textStyle: theme.textTheme.labelSmall,
+                  ),
+                  child: const Text('Review now'),
+                ),
             ],
           ),
         ),
@@ -271,12 +377,6 @@ class _CapturePanelState extends State<CapturePanel> {
           style: theme.textTheme.bodySmall?.copyWith(color: DriftColors.danger),
         ),
       ],
-      const SizedBox(height: 10),
-      Text(
-        'Saved only on this device. Inference runs locally; nothing is sent '
-        'anywhere.',
-        style: theme.textTheme.labelSmall,
-      ),
     ];
 
     return Column(
@@ -425,7 +525,7 @@ class _CaptureToolbar extends StatelessWidget {
                       ? Icons.snooze
                       : ventOn
                       ? Icons.air
-                      : Icons.arrow_upward,
+                      : Icons.check_rounded,
                   size: 17,
                 ),
           label: Text(

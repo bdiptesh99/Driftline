@@ -678,7 +678,36 @@ class _BlindReviewBody extends StatefulWidget {
 
 class _BlindReviewBodyState extends State<_BlindReviewBody> {
   RawEmotion? _selectedEmotion;
+  RawEmotion? _suggestedEmotion;
   ThoughtState? _selectedState;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncDraft();
+  }
+
+  @override
+  void didUpdateWidget(covariant _BlindReviewBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.thought.id != widget.thought.id) {
+      _syncDraft();
+    }
+  }
+
+  void _syncDraft() {
+    _selectedEmotion = null;
+    _suggestedEmotion = null;
+    _selectedState = null;
+    final thought = widget.thought;
+    if (thought.isUserEmotion) {
+      // Carry an explicit capture mood straight into review.
+      _selectedEmotion = thought.userEmotion ?? thought.emotion;
+    } else {
+      // Mood: Auto — offer the inferred guess as a subtle draft suggestion.
+      _suggestedEmotion = thought.inferredEmotion ?? thought.emotion;
+    }
+  }
 
   bool get _canSave => _selectedEmotion != null && _selectedState != null;
 
@@ -759,11 +788,31 @@ class _BlindReviewBodyState extends State<_BlindReviewBody> {
                         key: ValueKey(
                           'inspector-blind-emotion-${emotion.wire}',
                         ),
-                        label: Text(emotion.label),
+                        label:
+                            _selectedEmotion == null &&
+                                _suggestedEmotion == emotion
+                            ? Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(emotion.label),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    'Suggested',
+                                    key: const ValueKey(
+                                      'inspector-blind-suggested-cue',
+                                    ),
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: DriftColors.textMuted,
+                                      fontSize: 10,
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : Text(emotion.label),
                         selected: _selectedEmotion == emotion,
-                        onSelected: (selected) {
+                        onSelected: (_) {
                           setState(() {
-                            _selectedEmotion = selected ? emotion : null;
+                            _selectedEmotion = emotion;
                           });
                         },
                       ),
@@ -865,8 +914,10 @@ class _EdgeCard extends StatelessWidget {
           ),
           const SizedBox(height: 7),
           Text(
-            '${outgoing ? 'From here →' : 'Toward here ←'} '
+            '${outgoing ? 'From here' : 'Toward here'}: '
             '${other == null ? '(thought not in current lens)' : other.preview}',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodySmall?.copyWith(
               color: DriftColors.textPrimary,
             ),
@@ -874,7 +925,11 @@ class _EdgeCard extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             '${edge.reason} · confidence ${(edge.confidence * 100).round()}%',
-            style: theme.textTheme.labelSmall,
+            key: ValueKey('edge-reason-${edge.id}'),
+            softWrap: true,
+            maxLines: 4,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.labelSmall?.copyWith(height: 1.35),
           ),
           if (other != null && edge.isSuggested)
             Align(

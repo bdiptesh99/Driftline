@@ -81,6 +81,27 @@ HeadspaceLens buildHeadspace(
   };
   final centers = _clusterCenters(recurring);
 
+  // Solo sparks (unclustered or beyond the visible cluster cap) get their own
+  // deterministic orbit outside the cluster ring instead of piling up at the
+  // center.
+  final soloIds = <String>[];
+  for (final thought in windowThoughts) {
+    final cluster = lookup[thought.id];
+    if (cluster == null || !centers.containsKey(cluster.id)) {
+      soloIds.add(thought.id);
+    }
+  }
+  final soloCenters = <String, HeadspaceCenter>{};
+  for (var index = 0; index < soloIds.length; index++) {
+    final angle =
+        2.0 * math.pi * index / math.max(1, soloIds.length) + math.pi / 4.0;
+    soloCenters[soloIds[index]] = HeadspaceCenter(
+      x: roundTo(math.cos(angle) * 0.88, 4),
+      y: roundTo(math.sin(angle) * 0.76, 4),
+      z: roundTo(index.isEven ? 0.18 : -0.18, 4),
+    );
+  }
+
   final activeEdges = edges
       .where(
         (edge) =>
@@ -106,10 +127,12 @@ HeadspaceLens buildHeadspace(
     final double spread;
     if (cluster != null && centers.containsKey(cluster.id)) {
       center = centers[cluster.id]!;
-      spread = 0.12 + 0.035 * math.min(cluster.size, 6);
+      spread = 0.15 + 0.04 * math.min(cluster.size, 6);
     } else {
-      center = const HeadspaceCenter(x: 0, y: 0, z: 0);
-      spread = 0.22;
+      center =
+          soloCenters[thought.id] ??
+          const HeadspaceCenter(x: 0.88, y: 0.76, z: 0);
+      spread = 0.06;
     }
     final jitter = _jitter(thought.id, spread);
     final recency = recencyScore(thought, bounds.end, days);
