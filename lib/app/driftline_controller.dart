@@ -31,6 +31,15 @@ const String dailyUnpackWindowSettingKey = 'daily_unpack_window';
 const String loopDecisionLinksSettingKey = 'loop_decision_links';
 const int maxQuietCardsPerSession = 1;
 
+/// Curated concrete what/how prompts for the inspector's Ground This flow.
+const List<String> groundingQuestions = [
+  'What exact moment triggered this?',
+  "What's one small thing within your control today?",
+  "What actually happened vs. what's the story?",
+  'What would make the next hour feel 10% lighter?',
+  'What do you need to hear from someone you trust?',
+];
+
 /// Reusable per-session budget for quiet cards. Later prompts share this slot.
 class QuietCardSlot {
   QuietCardSlot({this.maxCards = maxQuietCardsPerSession});
@@ -497,6 +506,41 @@ class DriftlineController extends ChangeNotifier {
     await thoughts.saveLoopSnooze(clusterKey: clusterId, now: now);
     loopCard = null;
     await refresh();
+  }
+
+  /// Inspector "Ground this": saves the concrete reply as a reviewed Anchor
+  /// thought and connects it to the original Tension thought with an accepted
+  /// Steadies edge.
+  Future<Thought> groundThis({
+    required String thoughtId,
+    required String reply,
+  }) async {
+    final clean = reply.trim();
+    if (clean.isEmpty) {
+      throw ArgumentError('Grounding reply must not be empty.');
+    }
+    final original = await thoughts.getThought(thoughtId);
+    final effectiveState = original.userState ?? original.state;
+    if (original.reviewStatus != ReviewStatus.reviewed ||
+        effectiveState != ThoughtState.tension) {
+      throw StateError(
+        'Ground This is only available for reviewed Tension thoughts.',
+      );
+    }
+    final now = clock.now();
+    final recorded = await inference.captureThought(content: clean, now: now);
+    final anchor = await thoughts.saveBlindReview(
+      recorded.id,
+      state: ThoughtState.anchor,
+      now: now,
+    );
+    await thoughts.saveAcceptedSteadiesEdge(
+      fromThoughtId: anchor.id,
+      toThoughtId: thoughtId,
+      now: now,
+    );
+    await refresh();
+    return thoughts.getThought(anchor.id);
   }
 
   /// Edges touching a thought, quiet-inspector order.

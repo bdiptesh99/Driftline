@@ -2,6 +2,7 @@
 
 import '../../core/clock.dart';
 import '../../core/ids.dart';
+import '../../domain/edge.dart';
 import '../../domain/emotion.dart';
 import '../../domain/thought.dart';
 import '../../domain/vent.dart';
@@ -679,6 +680,34 @@ class ThoughtRepository {
     await (db.delete(
       db.loopSnoozes,
     )..where((s) => s.clusterKey.equals(clusterKey))).go();
+  }
+
+  /// Persists an already-decided Steadies edge from an anchor to the thought
+  /// it grounds. Used by the quiet inspector's Ground This micro-prompt.
+  Future<void> saveAcceptedSteadiesEdge({
+    required String fromThoughtId,
+    required String toThoughtId,
+    required DateTime now,
+    String reason = 'Grounded with a concrete anchor.',
+  }) async {
+    final timestamp = ensureUtc(now);
+    await _edges.insertEdge(
+      EdgesCompanion.insert(
+        id: newUuid(),
+        fromThoughtId: fromThoughtId,
+        toThoughtId: toThoughtId,
+        kind: EdgeKind.steadies.wire,
+        status: EdgeStatus.accepted.wire,
+        confidence: 1.0,
+        reason: reason,
+        method: 'ground_this',
+        inferenceVersion: 'v0-rules-1',
+        evidenceJson: '{}',
+        createdAt: timestamp,
+        updatedAt: timestamp,
+        decidedAt: Value(timestamp),
+      ),
+    );
   }
 
   /// Records a 7-day lookback check-in for a cluster or thought.

@@ -335,6 +335,10 @@ class _InspectorBody extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(effectiveState.blurb, style: theme.textTheme.labelSmall),
+                if (isReviewed && effectiveState == ThoughtState.tension) ...[
+                  const SizedBox(height: 12),
+                  _GroundThisPrompt(app: app, thought: thought),
+                ],
                 const SizedBox(height: 20),
                 Text('Emotion', style: theme.textTheme.titleSmall),
                 const SizedBox(height: 4),
@@ -429,6 +433,218 @@ class _InspectorBody extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _GroundThisPrompt extends StatefulWidget {
+  const _GroundThisPrompt({required this.app, required this.thought});
+
+  final DriftlineController app;
+  final Thought thought;
+
+  @override
+  State<_GroundThisPrompt> createState() => _GroundThisPromptState();
+}
+
+class _GroundThisPromptState extends State<_GroundThisPrompt> {
+  final TextEditingController _replyController = TextEditingController();
+  bool _open = false;
+  bool _busy = false;
+  String? _error;
+  int _questionIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _replyController.addListener(_onReplyChanged);
+  }
+
+  void _onReplyChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _replyController.removeListener(_onReplyChanged);
+    _replyController.dispose();
+    super.dispose();
+  }
+
+  void _openPrompt() {
+    setState(() {
+      _open = true;
+      _error = null;
+    });
+  }
+
+  void _closePrompt() {
+    if (_busy) return;
+    setState(() {
+      _open = false;
+      _error = null;
+    });
+  }
+
+  void _rotateQuestion() {
+    if (_busy) return;
+    setState(() {
+      _questionIndex = (_questionIndex + 1) % groundingQuestions.length;
+    });
+  }
+
+  Future<void> _submit() async {
+    if (_busy) return;
+    final reply = _replyController.text.trim();
+    if (reply.isEmpty) {
+      setState(() => _error = 'Write one concrete detail first.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.app.groundThis(thoughtId: widget.thought.id, reply: reply);
+      if (!mounted) return;
+      _replyController.clear();
+      setState(() {
+        _open = false;
+        _busy = false;
+        _error = null;
+        _questionIndex = (_questionIndex + 1) % groundingQuestions.length;
+      });
+    } on StateError catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = error.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = 'Could not save that anchor just now.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    if (!_open) {
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          key: const ValueKey('ground-this-button'),
+          onPressed: _busy ? null : _openPrompt,
+          style: TextButton.styleFrom(
+            foregroundColor: DriftColors.accent,
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            minimumSize: const Size(0, 30),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            textStyle: theme.textTheme.labelMedium,
+          ),
+          icon: const Icon(Icons.anchor_outlined, size: 15),
+          label: const Text('Ground this'),
+        ),
+      );
+    }
+
+    final canSubmit = !_busy && _replyController.text.trim().isNotEmpty;
+    return Container(
+      key: const ValueKey('ground-this-prompt'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: DriftColors.accent.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: DriftColors.accent.withValues(alpha: 0.22)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(top: 1),
+                child: Icon(
+                  Icons.anchor_outlined,
+                  size: 15,
+                  color: DriftColors.accent,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  groundingQuestions[_questionIndex],
+                  key: const ValueKey('ground-this-question'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: DriftColors.textPrimary,
+                    height: 1.35,
+                  ),
+                ),
+              ),
+              IconButton(
+                key: const ValueKey('ground-this-another'),
+                tooltip: 'Another question',
+                onPressed: _busy ? null : _rotateQuestion,
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: 28,
+                  height: 28,
+                ),
+                icon: const Icon(
+                  Icons.refresh,
+                  size: 15,
+                  color: DriftColors.textMuted,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            key: const ValueKey('ground-this-reply'),
+            controller: _replyController,
+            enabled: !_busy,
+            minLines: 2,
+            maxLines: 3,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(
+              hintText: 'One concrete detail…',
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              TextButton(
+                key: const ValueKey('ground-this-cancel'),
+                onPressed: _busy ? null : _closePrompt,
+                child: const Text('Cancel'),
+              ),
+              const Spacer(),
+              FilledButton(
+                key: const ValueKey('ground-this-submit'),
+                onPressed: canSubmit ? _submit : null,
+                child: Text(_busy ? 'Saving…' : 'Save anchor'),
+              ),
+            ],
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              _error!,
+              key: const ValueKey('ground-this-error'),
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: DriftColors.danger,
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
