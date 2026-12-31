@@ -2,11 +2,13 @@
 
 A local-first personal thought repository, inference engine, and interactive 30-day mindspace visualizer. Capture unstructured thoughts with zero friction, map inferred connections and trajectories, trace how fragments crystallize into decisions, and view emotional regulation patterns when your mind feels foggy.
 
+**Download:** [Get the latest release](https://github.com/bdiptesh99/Driftline/releases/latest).
+
 ## Status
 
 Driftline is a **Flutter-first** Phase 1.5 app:
 
-- **Android** - primary pocket capture + review target (generated `android/` audited; APK build awaits local Android SDK setup - see `docs/flutter-pivot-plan.md` §6).
+- **Android** - primary pocket capture + review target; signed release APKs are built by GitHub Actions and published on the [latest release page](https://github.com/bdiptesh99/Driftline/releases/latest). Local APK builds can follow `docs/flutter-pivot-plan.md` §6.
 - **Web** - PC browser observatory from the same Flutter codebase, verified in Chrome with zero external runtime requests.
 - **Local-first SQLite via Drift** (schema v3; `sqlite3_flutter_libs` on Android; locally vendored SQLite WASM + `drift_worker.js` in `web/` for browser IndexedDB/OPFS as a cache/view, not the sole vault).
 - **On-device inference** - local multilingual ONNX sentence embeddings (`paraphrase-multilingual-MiniLM-L12-v2`) with deterministic TF-IDF/rule-based fallback when the model is absent; model binaries stay machine-local and are never committed. Optional LLM classification remains no-op by default.
