@@ -7,9 +7,11 @@ import 'package:driftline/domain/thought.dart';
 import 'package:driftline/domain/vent.dart';
 import 'package:driftline/features/inspector/inspector_drawer.dart';
 import 'package:driftline/features/lens/headspace_view.dart';
+import 'package:driftline/features/lens/trajectory_view.dart';
 import 'package:driftline/inference/deterministic_embeddings.dart';
 import 'package:driftline/inference/edge_rules.dart';
 import 'package:driftline/lenses/temperature_lens.dart';
+import 'package:driftline/lenses/trajectory_lens.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -437,5 +439,51 @@ void main() {
       find.byKey(ValueKey('inspector-blind-emotion-${suggested.wire}')),
     );
     expect(confirmedChip.selected, isTrue);
+  });
+
+  testWidgets('trajectory labels and semantics match reviewed counts', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    tester.view.physicalSize = const Size(800, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final thought = _thought(
+      id: 'inferred-decision',
+      content: 'An unreviewed inferred decision should stay out of the counts.',
+      state: ThoughtState.decision,
+      createdAt: _regressionNow.subtract(const Duration(days: 1)),
+    );
+    final lens = buildTrajectory([thought], const [], now: _regressionNow);
+    expect(lens.decisions, hasLength(1));
+    expect(thought.reviewStatus, ReviewStatus.unreviewed);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: TrajectoryView(
+              lens: lens,
+              thoughts: [thought],
+              onInspect: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('1 thread'), findsOneWidget);
+    expect(find.text('0 active links'), findsOneWidget);
+    expect(find.text('0 decisions'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(
+        'Trajectory timeline with 1 thread, 0 links, and 0 decisions.',
+      ),
+      findsOneWidget,
+    );
+    handle.dispose();
   });
 }

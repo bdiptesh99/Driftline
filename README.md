@@ -35,14 +35,14 @@
 
 <p align="center">
   <a href="https://github.com/bdiptesh99/Driftline/releases/latest">
-    <img alt="Latest release: v0.1.3" src="https://img.shields.io/badge/Latest%20release-v0.1.3-8FC7B0?style=for-the-badge&logo=android&logoColor=white&labelColor=0A1115">
+    <img alt="Latest release: v0.1.4" src="https://img.shields.io/badge/Latest%20release-v0.1.4-8FC7B0?style=for-the-badge&logo=android&logoColor=white&labelColor=0A1115">
   </a>
-  <img alt="App version: 0.1.3" src="https://img.shields.io/badge/App%20version-0.1.3-7FB5D6?style=for-the-badge&labelColor=0A1115">
+  <img alt="App version: 0.1.4" src="https://img.shields.io/badge/App%20version-0.1.4-7FB5D6?style=for-the-badge&labelColor=0A1115">
 </p>
 
-- **Latest release:** [Driftline v0.1.3](https://github.com/bdiptesh99/Driftline/releases/latest)
+- **Latest release:** [Driftline v0.1.4](https://github.com/bdiptesh99/Driftline/releases/latest)
 - **Download APK:** [Get the latest Android release](https://github.com/bdiptesh99/Driftline/releases/latest)
-- **App version:** `0.1.3`
+- **App version:** `0.1.4`
 
 ---
 
@@ -203,6 +203,10 @@ Thoughts are sensitive personal data. Do not log raw thought content or send it 
 ## Changelog
 
 Every feature and release is recorded here.
+
+### v0.1.4
+- Fixed lens count labels and accessibility semantics to pluralize correctly and match reviewed decision counts.
+- Thread crossings now show both the source and target thought so duplicate-looking rows are distinguishable.
 
 ### v0.1.3
 - Fixed Android testing issues across Capture, Lens, Blind-Until-Reviewed, Temperature, Headspace, and edge suggestions.

@@ -9,6 +9,9 @@ import '../../domain/lens_models.dart';
 import '../../domain/thought.dart';
 import '../../lenses/trajectory_lens.dart';
 
+String _plural(int count, String word) =>
+    '$count $word${count == 1 ? '' : 's'}';
+
 class _TrajectoryGeometry {
   _TrajectoryGeometry({
     required this.left,
@@ -140,21 +143,23 @@ class TrajectoryView extends StatelessWidget {
           runSpacing: 8,
           children: [
             QuietPill(
-              label: '${lens.totalThoughts} thoughts · ${lens.windowDays}d',
+              label:
+                  '${_plural(lens.totalThoughts, 'thought')} · '
+                  '${lens.windowDays}d',
               icon: Icons.timeline,
             ),
             QuietPill(
-              label: '${lens.threads.length} threads',
+              label: _plural(lens.threads.length, 'thread'),
               color: DriftColors.anchor,
               icon: Icons.view_stream_outlined,
             ),
             QuietPill(
-              label: '${visibleEdges.length} active links',
+              label: _plural(visibleEdges.length, 'active link'),
               color: DriftColors.spark,
               icon: Icons.link,
             ),
             QuietPill(
-              label: '${reviewedDecisions.length} decisions',
+              label: _plural(reviewedDecisions.length, 'decision'),
               color: DriftColors.decision,
               icon: Icons.diamond_outlined,
             ),
@@ -197,9 +202,10 @@ class TrajectoryView extends StatelessWidget {
                     ),
                     child: Semantics(
                       label:
-                          'Trajectory timeline with ${lens.threads.length} '
-                          'threads, ${visibleEdges.length} links, and '
-                          '${lens.decisions.length} decisions.',
+                          'Trajectory timeline with '
+                          '${_plural(lens.threads.length, 'thread')}, '
+                          '${_plural(visibleEdges.length, 'link')}, and '
+                          '${_plural(reviewedDecisions.length, 'decision')}.',
                       child: const SizedBox.expand(),
                     ),
                   ),
@@ -251,7 +257,16 @@ class TrajectoryView extends StatelessWidget {
               final fromThought = edge == null
                   ? null
                   : thoughtById[edge.fromThoughtId];
+              final toThought = edge == null
+                  ? null
+                  : thoughtById[edge.toThoughtId];
               final kind = edge?.kind ?? event.kind;
+              final detail = fromThought == null
+                  ? event.label
+                  : toThought == null
+                  ? '${kind!.label} across threads · ${fromThought.preview}'
+                  : '${kind!.label} across threads · '
+                        '${fromThought.preview} → ${toThought.preview}';
               return InkWell(
                 borderRadius: BorderRadius.circular(8),
                 onTap: fromThought == null
@@ -274,10 +289,7 @@ class TrajectoryView extends StatelessWidget {
                       const SizedBox(width: 9),
                       Expanded(
                         child: Text(
-                          fromThought == null
-                              ? event.label
-                              : '${kind!.label} across threads · '
-                                    '${fromThought.preview}',
+                          detail,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.bodySmall,

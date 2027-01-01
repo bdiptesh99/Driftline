@@ -8,6 +8,9 @@ import '../../core/formatting.dart';
 import '../../domain/lens_models.dart';
 import '../../domain/thought.dart';
 
+String _plural(int count, String word) =>
+    '$count $word${count == 1 ? '' : 's'}';
+
 class GravityBubbleLayout {
   const GravityBubbleLayout({
     required this.cluster,
@@ -185,7 +188,7 @@ class GravityView extends StatelessWidget {
               icon: Icons.blur_on,
             ),
             QuietPill(
-              label: '${lens.clusters.length} recurring clusters',
+              label: _plural(lens.clusters.length, 'recurring cluster'),
               color: DriftColors.accent,
               icon: Icons.grain,
             ),
@@ -238,8 +241,9 @@ class GravityView extends StatelessWidget {
                   child: Semantics(
                     label:
                         'Gravity bubble chart with '
-                        '${lens.clusters.length} recurring clusters and '
-                        '${lens.mutedThoughtCount} muted one-off thoughts.',
+                        '${_plural(lens.clusters.length, 'recurring cluster')} '
+                        'and '
+                        '${_plural(lens.mutedThoughtCount, 'muted one-off thought')}.',
                     child: const SizedBox.expand(),
                   ),
                 ),

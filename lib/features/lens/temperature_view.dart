@@ -70,17 +70,17 @@ class TemperatureView extends StatelessWidget {
               icon: Icons.thermostat_outlined,
             ),
             QuietPill(
-              label: '${lens.anchors.length} anchor reflections',
+              label: _plural(lens.anchors.length, 'anchor reflection'),
               color: DriftColors.anchor,
               icon: Icons.self_improvement_outlined,
             ),
             QuietPill(
-              label: '${lens.fogLoops.length} fog loops',
+              label: _plural(lens.fogLoops.length, 'fog loop'),
               color: DriftColors.tension,
               icon: Icons.cloud_outlined,
             ),
             QuietPill(
-              label: '${lens.clusterCount} clusters',
+              label: _plural(lens.clusterCount, 'cluster'),
               color: DriftColors.textSecondary,
               icon: Icons.grain,
             ),
@@ -114,8 +114,8 @@ class TemperatureView extends StatelessWidget {
                   child: Semantics(
                     label:
                         'Temperature glow timeline with '
-                        '${lens.anchors.length} anchor reflections and '
-                        '${lens.fogLoops.length} fog loops.',
+                        '${_plural(lens.anchors.length, 'anchor reflection')} '
+                        'and ${_plural(lens.fogLoops.length, 'fog loop')}.',
                     child: const SizedBox.expand(),
                   ),
                 ),

@@ -10,6 +10,9 @@ import '../../domain/edge.dart';
 import '../../domain/lens_models.dart';
 import '../../lenses/headspace_projection.dart';
 
+String _plural(int count, String word) =>
+    '$count $word${count == 1 ? '' : 's'}';
+
 class HeadspaceView extends StatefulWidget {
   const HeadspaceView({
     super.key,
@@ -88,18 +91,18 @@ class _HeadspaceViewState extends State<HeadspaceView> {
           runSpacing: 8,
           children: [
             QuietPill(
-              label: '${lens.totalThoughts} bubbles · ${lens.windowDays}d',
+              label:
+                  '${_plural(lens.totalThoughts, 'bubble')} · '
+                  '${lens.windowDays}d',
               icon: Icons.bubble_chart_outlined,
             ),
             QuietPill(
-              label: '${lens.clusters.length} clusters',
+              label: _plural(lens.clusters.length, 'cluster'),
               color: DriftColors.accent,
               icon: Icons.grain,
             ),
             QuietPill(
-              label:
-                  '${lens.bridges.length} '
-                  'bridge${lens.bridges.length == 1 ? '' : 's'}',
+              label: _plural(lens.bridges.length, 'bridge'),
               color: DriftColors.spark,
               icon: Icons.link,
             ),
@@ -189,8 +192,8 @@ class _HeadspaceViewState extends State<HeadspaceView> {
                       child: Semantics(
                         label:
                             'Headspace 3D bubble clusters with '
-                            '${lens.points.length} bubbles and '
-                            '${lens.bridges.length} bridges. '
+                            '${_plural(lens.points.length, 'bubble')} and '
+                            '${_plural(lens.bridges.length, 'bridge')}. '
                             'Drag to orbit, scroll or pinch to zoom.',
                         child: const SizedBox.expand(),
                       ),
