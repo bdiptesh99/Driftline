@@ -7,7 +7,7 @@
 <p align="center">
   <img alt="Flutter 3.50.4" src="https://img.shields.io/badge/Flutter-3.50.4-02569B?style=flat-square&logo=flutter&logoColor=white&labelColor=0A1115">
   <img alt="Dart 3.14.4" src="https://img.shields.io/badge/Dart-3.14.4-0175C2?style=flat-square&logo=dart&logoColor=white&labelColor=0A1115">
-  <img alt="Targets: Android and Web" src="https://img.shields.io/badge/Targets-Android%20%7C%20Web-3DDC84?style=flat-square&logo=android&logoColor=white&labelColor=0A1115">
+  <img alt="Targets: Android, Windows, and Web" src="https://img.shields.io/badge/Targets-Android%20%7C%20Windows%20%7C%20Web-3DDC84?style=flat-square&logo=android&logoColor=white&labelColor=0A1115">
   <img alt="Local-first, zero cloud" src="https://img.shields.io/badge/Local--First-Zero%20Cloud-8FC7B0?style=flat-square&labelColor=0A1115">
   <img alt="Offline on-device ONNX" src="https://img.shields.io/badge/On--Device-ONNX%20Offline-7FB5D6?style=flat-square&labelColor=0A1115">
   <img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-3DA639?style=flat-square&logo=opensourceinitiative&logoColor=white&labelColor=0A1115">
@@ -54,7 +54,7 @@
 
 Driftline is a private-first personal thought repository, inference engine, and interactive 30-day mindspace visualizer. Capture fragments with zero friction, watch connections crystallize, and step back to see emotional patterns when the mind feels foggy.
 
-- **Platforms:** Android (primary pocket capture and review) and Web (PC browser observatory).
+- **Platforms:** Android (primary pocket capture and review), Windows desktop (`.exe` installer), and Web (PC browser observatory).
 - **Storage:** Local-first SQLite via Drift; thoughts stay on-device unless you export a JSONL bundle.
 - **Inference:** On-device quantized multilingual ONNX embeddings with automatic deterministic fallback.
 - **Schema:** Drift schema v3 · JSONL bundle schema v3.
@@ -82,7 +82,7 @@ Phase 1.5 Slice 1 and Slice 2 are complete and verified. The active implementati
 | **On-device inference** | Local quantized multilingual ONNX sentence embeddings (`paraphrase-multilingual-MiniLM-L12-v2-qint8`) with XLM-R tokenizer, masked mean pooling, L2 normalization, stale re-embedding, and deterministic fallback when the model or native runtime is unavailable. No runtime network call. |
 | **Nudges** | Shared opt-in quiet-card budget of at most one prompt per session. No push notifications, modals, scores, or streaks. |
 | **JSONL sync v3** | Export/import bundles merge by UUID + `content_hash`; decoder accepts v1/v2 bundles and syncs review, park, loop-snooze, lookback, and cluster-label metadata. Vent pulses never export literal text. |
-| **Automated releases** | GitHub Actions builds signed Android release APKs and publishes them with generated release notes. |
+| **Automated releases** | GitHub Actions builds signed Android release APKs on `v*` tags and unsigned Windows desktop `.exe` installers on `win-v*` tags, publishing both with generated release notes. |
 
 ### Planned / Deferred
 
@@ -118,8 +118,11 @@ Phase 1.5 Slice 1 and Slice 2 are complete and verified. The active implementati
 
 ### Prerequisites
 
-- **Flutter 3.50.4 / Dart 3.14.4** (matches the release workflow).
+- **Flutter 3.50.4 / Dart 3.14.4** (matches the release workflows).
 - **Java 21 LTS** for Android builds.
+- **Visual Studio 2022** with the **Desktop development with C++** workload (MSVC, CMake, Windows SDK) for Windows desktop builds; the Windows runner under `windows/` is committed.
+- **Inno Setup 6** (`ISCC.exe`) for local Windows installer builds. CI resolves it from `PATH`, falls back to `C:\Program Files (x86)\Inno Setup 6\ISCC.exe` (or `C:\Program Files\Inno Setup 6\ISCC.exe`), installs Inno Setup via Chocolatey if neither is present, then appends its directory to `GITHUB_PATH`.
+- **Microsoft Visual C++ Redistributable (x64)** on machines running the Windows installer unless the runtime DLLs are bundled in the installer payload.
 - **Chrome** for the Web observatory.
 - Android SDK setup notes live in `docs/flutter-pivot-plan.md` §6.
 
@@ -138,10 +141,13 @@ flutter pub get
 
 ### 3. Optional: fetch the on-device embedding model
 
-The quantized multilingual MiniLM model, tokenizer, and SentencePiece assets are gitignored and live under `assets/models/` (see `assets/models/README.md`).
+The quantized multilingual MiniLM model, tokenizer, and optional SentencePiece reference asset are gitignored and live under `assets/models/` (see `assets/models/README.md`). The fetch script pins Hugging Face downloads to immutable revisions, verifies every file against a hardcoded SHA-256 hash (`Test-Sha256`), re-downloads truncated or mismatched files, and retries transient downloads with a timeout. A checksum mismatch throws before replacing the destination.
 
 ```powershell
 pwsh -File scripts/fetch_embedding_model.ps1
+
+# Skip the optional SentencePiece reference asset (used by CI):
+pwsh -File scripts/fetch_embedding_model.ps1 -SkipSentencePiece
 ```
 
 When the model or native ONNX runtime is absent, Driftline automatically uses the deterministic local embeddings adapter; the ONNX integration test skips cleanly instead of failing.
@@ -157,6 +163,12 @@ flutter run -d chrome --no-web-resources-cdn
 
 # Release APK (local builds without android/key.properties use debug signing)
 flutter build apk --release
+
+# Windows desktop release (on Windows with the C++ workload; output in build\windows\x64\runner\Release)
+flutter build windows --release
+
+# Local Windows installer (.exe) using Inno Setup 6 (ISCC from PATH or the standard install folder)
+ISCC.exe /DAppVersion=0.1.4 /DOutputBaseFilename=Driftline-win-v0.1.4-windows-x64-setup installer\driftline.iss
 ```
 
 For schema changes, regenerate Drift code before analyzing:
@@ -169,6 +181,10 @@ dart run build_runner build
 
 ## Automated Releases
 
+Two independent GitHub Actions pipelines publish Android and Windows artifacts without sharing tag namespaces.
+
+### Android APK
+
 The signed Android APK pipeline lives at `.github/workflows/release-apk.yml`. It runs on `ubuntu-latest` and publishes `Driftline-<tag>.apk` as a GitHub Release asset.
 
 | Stage | Workflow behavior |
@@ -176,10 +192,25 @@ The signed Android APK pipeline lives at `.github/workflows/release-apk.yml`. It
 | **Triggers** | Pushes to `main` touching `lib/**`, `android/**`, `assets/**`, `web/**`, `pubspec.yaml`, `pubspec.lock`, or `scripts/**`; tag pushes matching `v*`; manual `workflow_dispatch`. |
 | **Toolchain** | Temurin **Java 21 LTS** with Gradle cache; **Flutter 3.50.4 stable** via `subosito/flutter-action@v2`. There is no separate NDK setup step; Android builds use the Flutter/Android toolchain configuration. |
 | **Quality gate** | `flutter pub get`, `flutter analyze`, and `flutter test -r compact` must pass before a build is released. |
-| **Model fetch** | Runs `scripts/fetch_embedding_model.ps1` with PowerShell after tests, so the ONNX model ships in the release APK. |
+| **Model fetch** | Runs `scripts/fetch_embedding_model.ps1 -SkipSentencePiece` with PowerShell after tests, so the pinned, SHA-256-verified ONNX model and tokenizer ship in the release APK without the optional SentencePiece reference asset. |
 | **Signing** | Decodes the release keystore from repository secrets and writes temporary signing files; an `if: always()` cleanup step removes them even if the build or publish step fails. |
 | **Versioning** | A tag `vX.Y.Z` produces a stable `vX.Y.Z` release. Branch/manual runs read the base version from `pubspec.yaml`: if that version's tag does not exist yet, they publish a stable `v<version>` release; otherwise they publish a prerelease `v<version>-ci.<run_number>`. Build number is `10 + GITHUB_RUN_NUMBER`. |
 | **Publish** | Builds with `flutter build apk --release`, renames the output to `Driftline-<tag>.apk`, and publishes through `softprops/action-gh-release@v3` with generated release notes, prerelease flag, and the triggering commit pinned via `target_commitish`. |
+
+### Windows desktop installer (.exe)
+
+The Windows pipeline lives at `.github/workflows/release-windows.yml`. It runs on `windows-latest` and publishes the Inno Setup installer `Driftline-<tag>-windows-x64-setup.exe`.
+
+| Stage | Workflow behavior |
+| --- | --- |
+| **Triggers** | Tag pushes matching `win-v*`; manual `workflow_dispatch`. These tags are separate from the Android `v*` namespace. |
+| **Toolchain** | `windows-latest` with the Visual Studio Desktop C++ workload; **Flutter 3.50.4 stable** via `subosito/flutter-action@v2`; Inno Setup 6 `ISCC.exe` resolved from `PATH`, then `C:\Program Files (x86)\Inno Setup 6\ISCC.exe` / `C:\Program Files\Inno Setup 6\ISCC.exe` (or installed via Chocolatey if missing), with its directory appended to `GITHUB_PATH`. |
+| **Quality gate** | `flutter pub get`, `flutter analyze`, and `flutter test -r compact` must pass before the model fetch and Windows build. |
+| **Model fetch** | Runs `scripts/fetch_embedding_model.ps1 -SkipSentencePiece`; downloads are pinned to immutable Hugging Face revisions and verified by SHA-256 before packaging. At runtime, an absent model or native ONNX runtime still falls back to deterministic local embeddings with no network calls. |
+| **Versioning** | A tag `win-vX.Y.Z` publishes a stable `win-vX.Y.Z` release with `prerelease=false`. Manual runs read the base version from `pubspec.yaml` and publish `win-v<version>-ci.<run_number>` with `prerelease=true`. |
+| **Build & package** | Runs `flutter build windows --release`, verifies `build/windows/x64/runner/Release/driftline.exe`, then runs `ISCC.exe` with `/DAppVersion` and `/DOutputBaseFilename` on `installer/driftline.iss` to bundle the full Release directory into `build/windows/Driftline-<tag>-windows-x64-setup.exe` (verified non-empty before publishing). |
+| **Publish** | Publishes the setup `.exe` through `softprops/action-gh-release@v3` with generated release notes, prerelease flag, and the triggering commit pinned via `target_commitish`. |
+| **Installer caveats** | The Inno Setup installer bundles the whole Release directory: `driftline.exe`, Flutter/plugin/ONNX Runtime DLLs, `data/` assets (including the ONNX model and tokenizer), and optional VC++ runtime DLLs if present. The installer is unsigned by default, so Windows SmartScreen may warn on first launch; optional Windows code-signing secrets can be wired in with `signtool` before packaging. If VC++ runtime DLLs are not bundled, install the Microsoft Visual C++ Redistributable (x64). |
 
 ---
 
@@ -192,7 +223,7 @@ The signed Android APK pipeline lives at `.github/workflows/release-apk.yml`. It
 | **Thoughts** | Stored locally in SQLite via Drift. No runtime network calls by default; thoughts leave the device only when you explicitly export a JSONL bundle. |
 | **Vent** | Single-mode zero-text pulse. Literal vent text is never stored, shown, exported, or synced; legacy sealed rows stay dormant locally for zero data loss. |
 | **Sync** | Verified JSONL bundle schema **v3** (backward-compatible with v1/v2), merged by UUID + `content_hash`, including review, park, snooze, lookback, and cluster-label metadata. |
-| **Model binaries** | `assets/models/` contains only the tracked README; fetched `*.onnx`, `*.model`, and `tokenizer.json` files are gitignored. |
+| **Model binaries** | `assets/models/` contains only the tracked README; fetched `*.onnx`, `*.model`, `tokenizer.json`, and `*.part` files are gitignored. The fetch script pins immutable revisions and rejects SHA-256 mismatches. |
 | **Signing files** | `*.jks`, `*.keystore`, and `android/key.properties` are gitignored; CI decodes temporary signing files from encrypted repository secrets and cleans them up. |
 | **Local-only data** | `data/`, `exports/`, `personal/`, `backups/`, personal `*.jsonl` exports, `.env*` (except `.env.example`), and `IDEA.md` are gitignored. Only synthetic fixtures belong in Git. |
 
@@ -203,6 +234,11 @@ Thoughts are sensitive personal data. Do not log raw thought content or send it 
 ## Changelog
 
 Every feature and release is recorded here.
+
+### Unreleased
+- Added the Windows desktop release workflow on `win-v*` tags and manual CI runs, packaging the full Release directory as an Inno Setup `.exe` installer with code-signing and VC++ Redistributable guidance.
+- Pinned ONNX model and tokenizer downloads to immutable Hugging Face revisions with SHA-256 verification, retries/timeouts, and `-SkipSentencePiece` CI fetches.
+- Added the Windows runner manifest exception and `assets/models/*.part` ignore rule to `.gitignore`.
 
 ### v0.1.4
 - Fixed lens count labels and accessibility semantics to pluralize correctly and match reviewed decision counts.

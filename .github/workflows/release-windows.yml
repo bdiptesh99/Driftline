@@ -1,0 +1,152 @@
+name: Release Windows Desktop
+
+on:
+  push:
+    tags:
+      - "win-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-windows-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.4"
+          channel: "stable"
+          cache: true
+
+      - name: Fetch dependencies
+        run: flutter pub get
+
+      - name: Analyze & test
+        run: |
+          flutter analyze
+          flutter test -r compact
+
+      - name: Fetch verified ONNX embedding model
+        shell: pwsh
+        run: |
+          ./scripts/fetch_embedding_model.ps1 -SkipSentencePiece
+
+      - name: Compute version metadata
+        id: ver
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/win-v* && "${GITHUB_EVENT_NAME}" == "push" ]]; then
+            TAG_NAME="${GITHUB_REF_NAME}"
+            BUILD_NAME="${TAG_NAME#win-v}"
+            PRERELEASE="false"
+          else
+            BUILD_NAME="$(grep -m1 '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1 | tr -d '\r')"
+            TAG_NAME="win-v${BUILD_NAME}-ci.${GITHUB_RUN_NUMBER}"
+            PRERELEASE="true"
+          fi
+          if [[ ! "${TAG_NAME}" =~ ^win-v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid Windows release tag: ${TAG_NAME}" >&2
+            exit 1
+          fi
+          APP_VERSION="${TAG_NAME#win-v}"
+          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "build_name=${BUILD_NAME}" >> "$GITHUB_OUTPUT"
+          echo "app_version=${APP_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
+
+      - name: Build Windows release
+        run: flutter build windows --release
+
+      - name: Resolve Inno Setup ISCC.exe
+        id: iscc
+        shell: pwsh
+        run: |
+          $candidates = @()
+          $command = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+          if ($command) {
+            $candidates += $command.Source
+          }
+          $candidates += @(
+            "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+            "C:\Program Files\Inno Setup 6\ISCC.exe"
+          )
+          $iscc = $candidates | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+          if (-not $iscc) {
+            Write-Host "ISCC.exe not found; installing Inno Setup via Chocolatey..."
+            choco install innosetup --no-progress -y
+            $candidates = @(
+              "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+              "C:\Program Files\Inno Setup 6\ISCC.exe"
+            )
+            $iscc = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) {
+            throw "ISCC.exe not found in PATH or standard Inno Setup 6 install locations after install. Install Inno Setup 6 before building the Windows installer."
+          }
+          "iscc=$iscc" >> $env:GITHUB_OUTPUT
+          Split-Path -Parent $iscc | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          Write-Host "Using ISCC.exe: $iscc"
+
+      # The installer bundles the complete Release folder: driftline.exe,
+      # Flutter/plugin/ONNX Runtime DLLs, data/flutter_assets (including the
+      # fetched ONNX model and tokenizer), and optional VC++ runtime DLLs
+      # (msvcp140.dll / vcruntime140*.dll) if present in Release. If those
+      # runtime DLLs are not bundled, end users need the Microsoft Visual C++
+      # Redistributable (x64) installed (vc_redist.x64.exe).
+      #
+      # No Windows code signing is configured by default, so SmartScreen may
+      # warn on first launch. To sign the build, add optional
+      # certificate/password secrets (for example WINDOWS_CERT_PFX_BASE64 and
+      # WINDOWS_CERT_PASSWORD), decode them to a temporary .pfx in a pwsh step,
+      # and run signtool.exe on build/windows/x64/runner/Release/driftline.exe
+      # before ISCC and on the generated setup .exe after ISCC (or configure
+      # Inno Setup's SignTool directive). Always remove the temporary
+      # certificate in an if: always() cleanup step.
+      - name: Build Windows installer (.exe)
+        shell: pwsh
+        run: |
+          $releaseDir = "build/windows/x64/runner/Release"
+          $exe = Join-Path $releaseDir "driftline.exe"
+          if (-not (Test-Path -LiteralPath $exe)) {
+            throw "Windows build output not found: $exe"
+          }
+          $iss = "installer/driftline.iss"
+          if (-not (Test-Path -LiteralPath $iss)) {
+            throw "Inno Setup script not found: $iss"
+          }
+          $iscc = "${{ steps.iscc.outputs.iscc }}"
+          $appVersion = "${{ steps.ver.outputs.app_version }}"
+          $outputBase = "Driftline-${{ steps.ver.outputs.tag_name }}-windows-x64-setup"
+          & $iscc "/DAppVersion=$appVersion" "/DOutputBaseFilename=$outputBase" $iss
+          if ($LASTEXITCODE -ne 0) {
+            throw "ISCC failed with exit code $LASTEXITCODE"
+          }
+          $setupExe = Join-Path "build/windows" "$outputBase.exe"
+          if (-not (Test-Path -LiteralPath $setupExe) -or (Get-Item -LiteralPath $setupExe).Length -eq 0) {
+            throw "Windows installer not found or empty: $setupExe"
+          }
+          $sizeMb = [math]::Round((Get-Item -LiteralPath $setupExe).Length / 1MB, 1)
+          Write-Host "Built Windows installer: $setupExe ($sizeMb MB)"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.ver.outputs.tag_name }}
+          target_commitish: ${{ github.sha }}
+          name: Driftline ${{ steps.ver.outputs.tag_name }}
+          prerelease: ${{ steps.ver.outputs.prerelease }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: build/windows/Driftline-${{ steps.ver.outputs.tag_name }}-windows-x64-setup.exe

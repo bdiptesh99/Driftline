@@ -239,6 +239,74 @@ Every new interaction stays non-diagnostic, modal-free, streak-free, notificatio
   `park_mode_test.dart`, `loop_detection_test.dart`, `ground_this_test.dart`
   (2/2 focused), and `lookback_test.dart` (6/6 focused).
 
+## Windows Desktop Release Pipeline & Model Fetch Hardening (post-v0.1.4)
+
+### Windows desktop setup
+- The Flutter Windows runner is committed under `windows/`, including
+  `windows/runner/runner.exe.manifest` (root `.gitignore` keeps the broad
+  `*.manifest` rule but allows this runner manifest through).
+- Local Windows builds require Flutter 3.50.4 / Dart 3.14.4 and Visual Studio
+  2022 with the **Desktop development with C++** workload (MSVC, CMake,
+  Windows SDK).
+- Build with `flutter build windows --release`; output lands in
+  `build/windows/x64/runner/Release/`. The installer bundles the whole Release
+  folder (`driftline.exe` needs the bundled DLLs and `data/` assets).
+- Local installer builds use Inno Setup 6 (`ISCC.exe`) with
+  `installer/driftline.iss`. CI resolves `ISCC.exe` from `PATH`, then falls back
+  to `C:\Program Files (x86)\Inno Setup 6\ISCC.exe` (or
+  `C:\Program Files\Inno Setup 6\ISCC.exe`), installs Inno Setup via Chocolatey
+  if neither is present, and appends its directory to `GITHUB_PATH`.
+- End users running the installer need the Microsoft Visual C++
+  Redistributable (x64) unless the runtime DLLs (`msvcp140.dll`,
+  `vcruntime140*.dll`) are present in the Release folder and bundled by Inno
+  Setup.
+
+### Model fetch hardening
+- `scripts/fetch_embedding_model.ps1` pins Hugging Face downloads to immutable
+  repository commits:
+  - ONNX/tokenizer repository: `d4c06bf0d7680171ac30042a1387e1fdb7a90021`
+  - SentencePiece repository: `e8f8c211226b894fcb81acc59f3b34ba3efd5f42`
+- `Test-Sha256` validates both an existing destination on repeat runs and the
+  downloaded `.part` temp file before replacing the destination; checksum
+  mismatches throw before replacement. Hardcoded, verified SHA-256 values:
+  - `multilingual_minilm_l12_qint8.onnx`: `0029fce9c82365d8a2bf20e03a476e84785a872d8d423c8bac0fd0f350df88dc`
+  - `tokenizer.json`: `cad551d5600a84242d0973327029452a1e3672ba6313c2a3c3d69c4310e12719`
+  - `sentencepiece.bpe.model`: `cfc8146abe2a0488e9e2a0c56de7952f7c11ab059eca145a0a727afce0db2865`
+- Downloads wrap `Invoke-WebRequest` in timeout/retry handling
+  (`-MaxAttempts`, `-RetryDelaySeconds`, `-TimeoutSeconds`), and
+  `.gitignore` ignores `assets/models/*.part`.
+- Both CI workflows call the script with `-SkipSentencePiece`; SentencePiece
+  remains an optional local reference asset because runtime reads
+  `tokenizer.json`.
+
+### Windows release workflow
+- `.github/workflows/release-windows.yml` runs on `windows-latest` with
+  `permissions: contents: write`.
+- Triggers are pushes of `win-v*` tags and manual `workflow_dispatch`. Android
+  continues to use `v*` tags, so the tag namespaces do not collide.
+- `Compute version metadata` runs in `bash`:
+  - tagged push `win-v1.4.0` -> `tag_name=win-v1.4.0`,
+    `build_name=1.4.0`, `prerelease=false`
+  - non-tag/manual run -> `win-v<pubspec_base_version>-ci.<run_number>`,
+    `prerelease=true`
+- The job runs `flutter pub get`, `flutter analyze`, and
+  `flutter test -r compact`, fetches the pinned/SHA-256-verified ONNX model and
+  tokenizer, runs `flutter build windows --release`, verifies
+  `build/windows/x64/runner/Release/driftline.exe`, runs `ISCC.exe` with
+  `/DAppVersion` and `/DOutputBaseFilename=Driftline-<tag>-windows-x64-setup`
+  on `installer/driftline.iss`, verifies
+  `build/windows/Driftline-<tag>-windows-x64-setup.exe` is non-empty, and
+  publishes the setup `.exe` through `softprops/action-gh-release@v3`.
+- Installer caveats: Inno Setup bundles the full Release directory
+  (`driftline.exe`, Flutter/plugin/ONNX Runtime DLLs, `data/` assets including
+  the ONNX model and tokenizer, and optional VC++ runtime DLLs if present), so
+  the setup `.exe` is large. It is unsigned by default (SmartScreen warnings
+  likely), with optional Windows `signtool` code-signing secrets documented in
+  workflow comments; it does not install the Microsoft Visual C++
+  Redistributable automatically. If the model or native ONNX runtime is
+  unavailable at runtime, Driftline still falls back to deterministic local
+  embeddings with no network calls.
+
 ## Key Assumptions / Decisions (confirm if different)
 
 1. Slice 1 will bump Drift to schema v2; Slice 2 to v3, each with tested `onUpgrade` and no hard deletes.

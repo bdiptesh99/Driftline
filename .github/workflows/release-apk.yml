@@ -59,7 +59,7 @@ jobs:
         shell: pwsh
         run: |
           if (Test-Path "scripts/fetch_embedding_model.ps1") {
-            ./scripts/fetch_embedding_model.ps1
+            ./scripts/fetch_embedding_model.ps1 -SkipSentencePiece
           } else {
             Write-Warning "fetch_embedding_model.ps1 missing; using fallback."
           }
