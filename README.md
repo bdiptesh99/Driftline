@@ -38,10 +38,15 @@
     <img alt="Latest release: v0.1.4" src="https://img.shields.io/badge/Latest%20release-v0.1.4-8FC7B0?style=for-the-badge&logo=android&logoColor=white&labelColor=0A1115">
   </a>
   <img alt="App version: 0.1.4" src="https://img.shields.io/badge/App%20version-0.1.4-7FB5D6?style=for-the-badge&labelColor=0A1115">
+  <a href="https://github.com/bdiptesh99/Driftline/releases/tag/win-v0.1.4">
+    <img alt="Windows desktop release: win-v0.1.4 (version 0.1.4)" src="https://img.shields.io/badge/Desktop%20release-win--v0.1.4-0078D4?style=for-the-badge&logo=windows&logoColor=white&labelColor=0A1115">
+  </a>
 </p>
 
 - **Latest release:** [Driftline v0.1.4](https://github.com/bdiptesh99/Driftline/releases/latest)
 - **Download APK:** [Get the latest Android release](https://github.com/bdiptesh99/Driftline/releases/latest)
+- **Windows desktop release:** [Driftline win-v0.1.4](https://github.com/bdiptesh99/Driftline/releases/tag/win-v0.1.4) (version `0.1.4`)
+- **Download Windows installer:** [Driftline-win-v0.1.4-windows-x64-setup.exe](https://github.com/bdiptesh99/Driftline/releases/download/win-v0.1.4/Driftline-win-v0.1.4-windows-x64-setup.exe)
 - **App version:** `0.1.4`
 
 ---
